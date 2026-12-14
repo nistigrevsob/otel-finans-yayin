@@ -1,0 +1,5 @@
+# Otel Finans & Cost yayın listesi — sürüm 2026.12.14-1
+f791789131d89b13dec706f120d1ed592fd0a62f5458220d17ac403e06419129  index.html
+ef4562fe88579c15b8e472f5feab94fa466a786d4abd351c85ca3da7e17cd4cb  surum.js
+41d8bb734a812c41b876a55beb410fe817b5f3910effa2c0cae5199efdd1e474  lib/supabase.js
+c9506197caf809a075b6dee1da0d36fb19da7158ffe8a88e7b0c96c5d8623c99  lib/xlsx.full.min.js
