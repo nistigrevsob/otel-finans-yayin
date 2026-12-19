@@ -143,7 +143,7 @@
     <h1>Otel Finans &amp; Cost</h1>
     <div class="muted" id="loginSub">Muhasebe, stok ve maliyet</div>
     <form id="loginForm">
-      <label>E-posta</label><input id="email" type="email" autocomplete="username" required>
+      <label>Kullanıcı adı veya e-posta</label><input id="email" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required>
       <label>Şifre</label><input id="password" type="password" autocomplete="current-password" required>
       <div style="margin-top:18px"><button class="btn primary" style="width:100%;justify-content:center">Giriş yap</button></div>
       <div id="loginMsg" class="msg err"></div>
@@ -151,7 +151,7 @@
     </form>
     <form id="resetForm" class="hidden">
       <div class="note" id="resetInfo" style="margin:6px 0 10px">E-posta adresinizi yazın; size 6 haneli bir doğrulama kodu gönderilecek.</div>
-      <label>E-posta</label><input id="rsEmail" type="email" autocomplete="username" required>
+      <label>E-posta</label><input id="rsEmail" type="text" autocomplete="username" autocapitalize="none" required>
       <div id="rsStep2" class="hidden">
         <label>E-postadaki kod ya da bağlantı adresi</label><input id="rsCode" autocomplete="one-time-code" placeholder="6 haneli kod veya kopyalanan bağlantı">
         <label>Yeni şifre (en az 8 karakter)</label><input id="rsPass" type="password" autocomplete="new-password">
@@ -192,10 +192,12 @@
       <button data-page="counts">Ay sonu sayımı</button>
       <button data-page="consumption">Tüketim raporu</button>
       <button data-page="costreport">Cost raporu</button>
+      <button data-page="prices">Alış fiyatları</button>
     </nav>
     <div class="right">
       Dönem <select id="periodSel"></select>
       <span id="userEmail"></span>
+      <button class="btn small" id="pwBtn">Şifre</button>
       <button class="btn small" id="logoutBtn">Çıkış</button>
     </div>
   </header>
@@ -377,6 +379,8 @@
         <button class="btn" data-fntab="partner">Ödeme / tahsilat</button>
         <button class="btn" data-fntab="personnel">Personel ödemeleri</button>
         <button class="btn" data-fntab="balances">Cari hesaplar</button>
+        <button class="btn" data-fntab="cheques">Çek / senet</button>
+        <button class="btn" data-fntab="rents">Kira / stopaj</button>
         <div class="spacer"></div>
         <label class="chk">Tarih <input type="date" id="fnFrom" style="width:auto"> – <input type="date" id="fnTo" style="width:auto"></label>
       </div>
@@ -408,6 +412,30 @@
         </div>
         <div class="note">Maaş bordrosu işlenince net maaşlar 335'e, icra kesintileri 336'ya alacak yazılır; burada yapılan ödemeler bu borçları kapatır. Avans 196'ya borç yazılır ve sonraki bordroda "avans/kesinti" olarak düşülür. Ödemeler aşağıdaki kasa-banka hareketlerinde de görünür.</div>
         <div class="tablewrap"><table><thead><tr><th>Tarih</th><th>Ödeme</th><th>Kasa / banka</th><th class="num">Tutar</th><th>Açıklama</th><th>Fiş</th><th></th></tr></thead><tbody id="fnPpBody"></tbody></table></div>
+      </div>
+      <div id="fnCheques" class="hidden">
+        <div class="toolbar">
+          <select id="chGroup" style="width:auto"><option value="received">Alınan çek / senet</option><option value="given">Verilen çek / senet</option><option value="">Tümü</option></select>
+          <label class="chk"><input type="checkbox" id="chOpen" checked> Yalnız açık olanlar</label>
+          <input type="search" id="chSearch" placeholder="Cari / no / banka ara…" style="width:200px">
+          <div class="spacer"></div>
+          <button class="btn primary" id="chNew">+ Yeni çek / senet</button><button class="btn" id="chXls">Excel'e aktar</button>
+        </div>
+        <div class="kpis" id="chKpis"></div>
+        <div class="tablewrap"><table><thead><tr><th>Tür</th><th>No</th><th>Cari</th><th>Banka / şube</th><th>Keşideci</th><th>Tarih</th><th>Vade</th><th class="num">Gün</th><th class="num">Tutar</th><th>Durum</th></tr></thead><tbody id="chBody"></tbody><tfoot id="chFoot"></tfoot></table></div>
+        <div class="note">Satıra tıklayınca çek/senedin bilgileri, işlemleri (bankaya tahsile verme, tahsil, ciro, karşılıksız/iade, ödeme) ve hareketleri açılır. "Gün": vadeye kalan gün (eksi: vadesi geçmiş). Ödeme/tahsilat ekranından çekle girilen kayıtlar da burada görünür. Her işlem kendi muhasebe fişini keser; yanlış işlem "Son işlemi geri al" ile ters kayda alınır.</div>
+      </div>
+      <div id="fnRents" class="hidden">
+        <div class="toolbar">
+          <label class="chk">Ay <input type="month" id="rnMonth" style="width:auto"></label>
+          <div class="spacer"></div>
+          <button class="btn primary" id="rnAccrue">Seçilenlerin tahakkuk fişini kes</button><button class="btn" id="rnNew">+ Yeni kira tanımı</button><button class="btn" id="rnXls">Muhtasar listesi (Excel)</button>
+        </div>
+        <div class="kpis" id="rnKpis"></div>
+        <div class="tablewrap"><table><thead><tr><th><input type="checkbox" id="rnAll"></th><th>Kiraya veren</th><th>Mülk</th><th class="num">Net kira</th><th class="num">Stopaj %</th><th class="num">Brüt</th><th class="num">Stopaj</th><th>Gider hs.</th><th>Durum</th><th></th></tr></thead><tbody id="rnBody"></tbody><tfoot id="rnFoot"></tfoot></table></div>
+        <h3>Kira tanımları</h3>
+        <div class="tablewrap"><table><thead><tr><th>Kiraya veren</th><th>Mülk</th><th class="num">Net kira</th><th class="num">Stopaj %</th><th class="num">Brüt</th><th>Gider hesabı</th><th>Başlangıç – bitiş</th><th>Son tahakkuk</th></tr></thead><tbody id="rnDefs"></tbody></table></div>
+        <div class="note">Kira NET yazılır; program brüte çevirir (brüt = net ÷ (1 − stopaj oranı); %20'de net ÷ 0,80) ve stopajı ayırır. Tahakkuk fişi: borç gider (brüt) / alacak 360.00.06 kira stopajı / alacak kiraya veren (net). Kiraya verene ödeme "Ödeme / tahsilat" sekmesinden, stopaj vergi dairesine "Para çıkışı" ile (karşı hesap 360.00.06) ödenir. Yanlış tahakkuk "İptal" ile ters kayda alınıp yeniden kesilir.</div>
       </div>
       <div id="fnBalances" class="hidden">
         <div class="toolbar"><select id="fnBalType" style="width:auto"><option value="supplier">Tedarikçiler</option><option value="customer">Müşteriler</option><option value="">Tümü</option></select>
@@ -500,12 +528,22 @@
     </div>
 
     <!-- Anlık stok -->
+    <div id="page-prices" class="hidden">
+      <div class="toolbar">
+        <label class="chk">Tarih <input type="date" id="apFrom" style="width:auto"> – <input type="date" id="apTo" style="width:auto"></label>
+        <input type="search" id="apSearch" placeholder="Kalem / tedarikçi ara…" style="width:200px">
+        <label class="chk"><input type="checkbox" id="apOnly"> Yalnız fiyatı değişenler</label>
+        <div class="spacer"></div><button class="btn" id="apXls">Excel'e aktar</button>
+      </div>
+      <div class="tablewrap"><table><thead><tr><th>Kod</th><th>Kalem</th><th>Birim</th><th>Son alış</th><th>Son tedarikçi</th><th class="num">Son fiyat</th><th class="num">Önceki</th><th class="num">Değişim</th><th class="num">En düşük</th><th class="num">Ortalama</th><th class="num">En yüksek</th><th class="num">Alış</th></tr></thead><tbody id="apBody"></tbody></table></div>
+      <div class="note">Fiyatlar stok biriminde (kg, lt, adet…), KDV hariç, iskonto düşülmüş; onaylı/işlenmiş alış faturalarından. "Önceki": son alıştan bir önceki alış (tarih aralığından önce olabilir). Değişim %10 ve üstüyse kırmızı. Satıra tıklayınca kalemin tüm alışları, tedarikçi karşılaştırması ve aylık ortalamaları açılır.</div>
+    </div>
     <div id="page-onhand" class="hidden">
       <div class="toolbar">
         <input type="search" id="ohSearch" placeholder="Kod veya ad ara…">
         <select id="ohWh"></select>
         <label class="chk"><input type="checkbox" id="ohLow"> Yalnız minimumun altındakiler</label>
-        <div class="spacer"></div><span id="ohTotal" class="muted"></span>
+        <div class="spacer"></div><button class="btn" id="ohMin">Sipariş önerisi (minimum altı)</button><span id="ohTotal" class="muted"></span>
       </div>
       <div class="tablewrap"><table>
         <thead><tr><th>Depo</th><th>Kod</th><th>Ad</th><th>Kategori</th><th class="num">Miktar</th><th class="num">Ortalama maliyet</th><th class="num">Değer</th><th></th></tr></thead>
@@ -718,11 +756,46 @@ function unitsForItem(item) {
 }
 
 /* ============ GİRİŞ ============ */
+// Kullanıcı adıyla giriş: "barkod" → barkod@otelfinans.local (Supabase'de bu e-postayla açılan kullanıcı). E-posta yazılırsa aynen kullanılır.
+const LOGIN_DOMAIN = 'otelfinans.local';
+const loginEmail = v => { v = (v || '').trim(); return v.includes('@') ? v : v.toLowerCase().replace(/\s+/g, '') + '@' + LOGIN_DOMAIN; };
+const shownUser = e => (e || '').endsWith('@' + LOGIN_DOMAIN) ? e.split('@')[0] : (e || '');
 $('#loginForm').addEventListener('submit', async e => {
   e.preventDefault(); $('#loginMsg').textContent = '';
-  const { error } = await sb.auth.signInWithPassword({ email: $('#email').value.trim(), password: $('#password').value });
-  if (error) { $('#loginMsg').textContent = error.message === 'Invalid login credentials' ? 'E-posta veya şifre hatalı.' : netMsg(error.message); return; }
+  const { error } = await sb.auth.signInWithPassword({ email: loginEmail($('#email').value), password: $('#password').value });
+  if (error) { $('#loginMsg').textContent = error.message === 'Invalid login credentials' ? 'Kullanıcı adı / e-posta veya şifre hatalı.' : netMsg(error.message); return; }
   start();
+});
+$('#pwBtn').addEventListener('click', () => {
+  const d = openDrawer(`
+    <div class="drawer-head"><h2>Şifre değiştir</h2><button class="btn" data-x>Kapat</button></div>
+    <div class="note">Kullanıcı: <b>${esc($('#userEmail').textContent)}</b>. Yeni şifre en az 10 karakter olsun.</div>
+    <form id="pwForm">
+      <label>Şu anki şifre</label><input id="pwOld" type="password" autocomplete="current-password" required>
+      <label>Yeni şifre</label><input id="pwNew" type="password" autocomplete="new-password" minlength="10" required>
+      <label>Yeni şifre (tekrar)</label><input id="pwNew2" type="password" autocomplete="new-password" minlength="10" required>
+      <div style="margin-top:14px"><button class="btn primary" id="pwSave">Şifreyi değiştir</button></div>
+      <div id="pwMsg" class="msg err"></div>
+    </form>`, true);
+  d.querySelector('[data-x]').onclick = closeDrawer;
+  d.querySelector('#pwForm').addEventListener('submit', async e => {
+    e.preventDefault(); const m = d.querySelector('#pwMsg'); m.className = 'msg err'; m.textContent = '';
+    const p0 = d.querySelector('#pwOld').value, p1 = d.querySelector('#pwNew').value, p2 = d.querySelector('#pwNew2').value;
+    if (p1.length < 10) { m.textContent = 'Yeni şifre en az 10 karakter olmalı.'; return; }
+    if (p1 !== p2) { m.textContent = 'Yeni şifreler aynı değil.'; return; }
+    if (p1 === p0) { m.textContent = 'Yeni şifre eskisiyle aynı olamaz.'; return; }
+    const btn = d.querySelector('#pwSave'); btn.disabled = true;
+    try {
+      const { data: u } = await sb.auth.getUser();
+      const email = u && u.user && u.user.email;
+      if (!email) throw new Error('Oturum bulunamadı, yeniden giriş yapın.');
+      const { error: e1 } = await sb.auth.signInWithPassword({ email, password: p0 });
+      if (e1) throw new Error(e1.message === 'Invalid login credentials' ? 'Şu anki şifre hatalı.' : netMsg(e1.message));
+      const { error: e2 } = await sb.auth.updateUser({ password: p1 });
+      if (e2) throw new Error(/should be different/i.test(e2.message) ? 'Yeni şifre eskisiyle aynı olamaz.' : /at least|weak|characters/i.test(e2.message) ? 'Şifre yeterince güçlü değil: daha uzun yazın, harf ve rakam karıştırın.' : netMsg(e2.message));
+      closeDrawer(); toast('Şifre değişti. Bir dahaki girişte yeni şifreyi kullanın.');
+    } catch (err) { m.textContent = err.message; btn.disabled = false; }
+  });
 });
 $('#logoutBtn').addEventListener('click', async () => { await sb.auth.signOut(); location.reload(); });
 
@@ -745,6 +818,7 @@ $('#rsBack').addEventListener('click', e => { e.preventDefault(); $('#resetForm'
 $('#resetForm').addEventListener('submit', async e => {
   e.preventDefault(); const m = $('#rsMsg'); m.className = 'msg err'; m.textContent = '';
   const email = $('#rsEmail').value.trim(), step2 = !$('#rsStep2').classList.contains('hidden');
+  if (!email.includes('@')) { m.textContent = 'Kullanıcı adıyla açılan hesabın şifresi e-postayla sıfırlanamaz. Yetkili kişiden yeni şifre isteyin.'; return; }
   $('#rsBtn').disabled = true;
   try {
     if (!step2) {
@@ -775,7 +849,7 @@ async function start() {
     const prof = await rpc('my_profile');
     if (!prof.companies || !prof.companies.length) { toast('Bu kullanıcıya şirket yetkisi verilmemiş. Yetkiliye başvurun.', true); return; }
     S.company = prof.companies[0];
-    $('#userEmail').textContent = prof.email;
+    $('#userEmail').textContent = shownUser(prof.email);
     S.ref = await rpc('ref_data', { p_company_id: S.company.company_id });
     $('#companyName').textContent = S.ref.company.name;
     S.period = S.ref.current_period_id;
@@ -791,7 +865,7 @@ $('#periodSel').addEventListener('change', async e => { S.period = Number(e.targ
   if (!$('#page-counts').classList.contains('hidden')) loadCounts().catch(e => toast(e.message, true));
   if (!$('#page-consumption').classList.contains('hidden')) loadConsumption().catch(e => toast(e.message, true)); });
 
-const STOCK_PAGES = ['stock', 'recipes', 'transfers', 'issues', 'salesentry', 'onhand', 'stockledger', 'counts', 'consumption', 'costreport'];
+const STOCK_PAGES = ['stock', 'recipes', 'transfers', 'issues', 'salesentry', 'onhand', 'stockledger', 'counts', 'consumption', 'costreport', 'prices'];
 let lastStockPage = 'stock';
 $('#mainNav button[data-group=stock]').addEventListener('click', () => showPage(lastStockPage));
 document.querySelectorAll('nav button[data-page]').forEach(b => b.addEventListener('click', () => showPage(b.dataset.page)));
@@ -801,8 +875,8 @@ function showPage(page) {
   document.querySelectorAll('nav button').forEach(x => x.classList.remove('active')); b.classList.add('active');
   if (inStock) $('#mainNav button[data-group=stock]').classList.add('active');
   $('#subNav').classList.toggle('hidden', !inStock);
-  ['dashboard', 'stock', 'recipes', 'purchases', 'sales', 'zreports', 'payroll', 'finance', 'closing', 'transfers', 'issues', 'salesentry', 'onhand', 'journals', 'counts', 'consumption', 'costreport', 'stockledger', 'accounts', 'reports'].forEach(p => $('#page-' + p).classList.toggle('hidden', p !== b.dataset.page));
-  const loaders = { dashboard: loadDashboard, purchases: loadPurchases, sales: loadSales, zreports: loadZReports, payroll: loadPayroll, finance: loadFinance, closing: loadClosing, transfers: () => loadDocs('transfer'), issues: () => loadDocs('cikis'), salesentry: loadSalesEntries, onhand: loadOnHand, journals: loadJournals, counts: loadCounts, consumption: loadConsumption, costreport: loadCostReport, stockledger: loadStockLedger, accounts: loadAccountsPage, reports: loadReports };
+  ['dashboard', 'stock', 'recipes', 'purchases', 'sales', 'zreports', 'payroll', 'finance', 'closing', 'transfers', 'issues', 'salesentry', 'onhand', 'journals', 'counts', 'consumption', 'costreport', 'stockledger', 'accounts', 'reports', 'prices'].forEach(p => $('#page-' + p).classList.toggle('hidden', p !== b.dataset.page));
+  const loaders = { dashboard: loadDashboard, purchases: loadPurchases, sales: loadSales, zreports: loadZReports, payroll: loadPayroll, finance: loadFinance, closing: loadClosing, transfers: () => loadDocs('transfer'), issues: () => loadDocs('cikis'), salesentry: loadSalesEntries, onhand: loadOnHand, journals: loadJournals, counts: loadCounts, consumption: loadConsumption, costreport: loadCostReport, stockledger: loadStockLedger, accounts: loadAccountsPage, reports: loadReports, prices: loadPrices };
   if (loaders[b.dataset.page]) loaders[b.dataset.page]().catch(e => toast(e.message, true));
 }
 
@@ -2570,6 +2644,272 @@ async function aliasesView() {
 $('#newSeBtn').onclick = salesEntryForm;
 $('#seAliasBtn').onclick = aliasesView;
 
+/* ============ MİNİMUM STOK + ALIŞ FİYATLARI (35D) ============ */
+async function minListView() {
+  let L; try { L = await rpc('stock_below_min', { p_company_id: S.company.company_id }); } catch (e) { toast(e.message, true); return; }
+  const d = openDrawer(`<div class="drawer-head"><h2>Sipariş önerisi — minimum stok altındakiler</h2><button class="btn" data-x>Kapat</button></div>
+    <div class="note">Mevcut miktar tüm depoların toplamıdır (açık stok dönemi). Minimum, stok kartında yazılır; 0 ise kontrol edilmez.</div>
+    <div class="tablewrap"><table><thead><tr><th>Kod</th><th>Kalem</th><th class="num">Mevcut</th><th class="num">Minimum</th><th class="num">Eksik</th><th>Son tedarikçi</th><th class="num">Son fiyat</th></tr></thead><tbody>
+      ${L.length ? L.map(r => `<tr><td>${esc(r.item_code)}</td><td>${esc(r.item_name)}</td><td class="num">${nf(r.quantity, 3)} ${esc(r.base_unit)}</td><td class="num">${nf(r.minimum_stock, 3)}</td>
+        <td class="num neg">${nf(r.shortage, 3)}</td><td>${esc(r.last_supplier || '–')}</td><td class="num">${r.last_price == null ? '–' : tl(r.last_price)}</td></tr>`).join('')
+        : '<tr><td colspan="7" class="empty">Minimumun altında kalem yok</td></tr>'}</tbody></table></div>
+    <div class="footer-actions">${L.length ? '<button class="btn" id="bmXls">Excel\'e aktar</button>' : ''}</div>`);
+  d.querySelector('[data-x]').onclick = closeDrawer;
+  if (L.length) d.querySelector('#bmXls').onclick = () => exportXlsx('Siparis onerisi ' + today(), `${S.ref.company.name} — minimum stok altındakiler (${fmtDate(today())})`, 'Sipariş önerisi',
+    L.map(r => ({ Kod: r.item_code, Kalem: r.item_name, Birim: r.base_unit, Mevcut: Number(r.quantity), Minimum: Number(r.minimum_stock), Eksik: Number(r.shortage),
+      'Son tedarikçi': r.last_supplier || '', 'Son fiyat': r.last_price == null ? '' : Number(r.last_price) }))).catch(e => toast(e.message, true));
+}
+$('#ohMin').onclick = minListView;
+let PR_ROWS = [];
+async function loadPrices() {
+  if (!$('#apFrom').value) { const d = new Date(today()); d.setFullYear(d.getFullYear() - 1); d.setDate(d.getDate() + 1); $('#apFrom').value = d.toISOString().slice(0, 10); $('#apTo').value = today(); }
+  PR_ROWS = await rpc('purchase_price_changes', { p_company_id: S.company.company_id, p_from: $('#apFrom').value, p_to: $('#apTo').value || today() });
+  prDraw();
+}
+const prChg = v => v === null || v === undefined ? '' : `<span class="${Math.abs(v) >= 10 ? 'neg' : ''}">${v > 0 ? '▲' : v < 0 ? '▼' : ''} %${nf(Math.abs(v), 1)}</span>`;
+function prFiltered() {
+  const q = ($('#apSearch').value || '').toLocaleLowerCase('tr'), only = $('#apOnly').checked;
+  return PR_ROWS.filter(r => (!only || Number(r.change_pct)) && (!q || [r.item_code, r.item_name, r.last_supplier, r.prev_supplier].join(' ').toLocaleLowerCase('tr').includes(q)));
+}
+function prDraw() {
+  const rows = prFiltered();
+  $('#apBody').innerHTML = rows.length ? rows.map(r => `<tr data-ap="${r.stock_item_id}" style="cursor:pointer"><td>${esc(r.item_code)}</td><td>${esc(r.item_name)}</td><td>${esc(r.base_unit)}</td>
+      <td>${fmtDate(r.last_date)}</td><td>${esc(r.last_supplier || '')}</td><td class="num">${tl(r.last_price)}</td><td class="num">${r.prev_price == null ? '–' : tl(r.prev_price)}</td>
+      <td class="num">${prChg(r.change_pct)}</td><td class="num">${tl(r.min_price)}</td><td class="num">${tl(r.avg_price)}</td><td class="num">${tl(r.max_price)}</td><td class="num">${r.purchases}</td></tr>`).join('')
+    : '<tr><td colspan="12" class="empty">Bu aralıkta alış faturası yok</td></tr>';
+  $('#apBody').querySelectorAll('[data-ap]').forEach(tr => tr.onclick = () => prItem(PR_ROWS.find(r => r.stock_item_id === num(tr.dataset.ap))));
+}
+async function prItem(r) {
+  let L; try { L = await rpc('purchase_price_item', { p_company_id: S.company.company_id, p_stock_item_id: r.stock_item_id, p_from: null, p_to: null }); } catch (e) { toast(e.message, true); return; }
+  const grp = key => { const m = new Map(); L.forEach(x => { const k = key(x), g = m.get(k) || { k, n: 0, q: 0, v: 0, mn: Infinity, mx: -Infinity, last: '' };
+      const p = Number(x.base_price), q = Number(x.base_quantity); g.n++; g.q += q; g.v += p * q; g.mn = Math.min(g.mn, p); g.mx = Math.max(g.mx, p); if (x.invoice_date > g.last) g.last = x.invoice_date; m.set(k, g); });
+    return [...m.values()]; };
+  const sup = grp(x => x.supplier).sort((a, b) => a.v / a.q - b.v / b.q), mon = grp(x => x.invoice_date.slice(0, 7)).sort((a, b) => b.k.localeCompare(a.k));
+  const d = openDrawer(`<div class="drawer-head"><h2>${esc(r.item_name)} — alış fiyatları</h2><button class="btn" data-x>Kapat</button></div>
+    <div class="kpis" style="grid-template-columns:repeat(4,1fr)"><div class="kpi"><span>Son fiyat (${esc(r.base_unit)})</span><b>${tl(r.last_price)}</b><span>${fmtDate(r.last_date)} · ${esc(r.last_supplier || '')}</span></div>
+      <div class="kpi"><span>Önceki</span><b>${r.prev_price == null ? '–' : tl(r.prev_price)}</b><span>${r.prev_date ? fmtDate(r.prev_date) + ' · ' + esc(r.prev_supplier || '') : ''}</span></div>
+      <div class="kpi"><span>Değişim</span><b>${prChg(r.change_pct) || '–'}</b><span></span></div>
+      <div class="kpi"><span>Aralıkta ortalama</span><b>${tl(r.avg_price)}</b><span>${r.purchases} alış · ${nf(r.total_qty, 3)} ${esc(r.base_unit)}</span></div></div>
+    <h3>Tedarikçi karşılaştırması (en ucuzdan)</h3>
+    <div class="tablewrap"><table><thead><tr><th>Tedarikçi</th><th class="num">Alış</th><th class="num">Miktar</th><th class="num">Ortalama</th><th class="num">En düşük</th><th class="num">En yüksek</th><th>Son alış</th></tr></thead><tbody>
+      ${sup.map(g => `<tr><td>${esc(g.k)}</td><td class="num">${g.n}</td><td class="num">${nf(g.q, 3)}</td><td class="num"><b>${tl(g.v / g.q)}</b></td><td class="num">${tl(g.mn)}</td><td class="num">${tl(g.mx)}</td><td>${fmtDate(g.last)}</td></tr>`).join('')}</tbody></table></div>
+    <h3>Aylık ortalama</h3>
+    <div class="tablewrap"><table><thead><tr><th>Ay</th><th class="num">Alış</th><th class="num">Miktar</th><th class="num">Ortalama fiyat</th></tr></thead><tbody>
+      ${mon.map(g => `<tr><td>${AYLAR[Number(g.k.slice(5, 7)) - 1]} ${g.k.slice(0, 4)}</td><td class="num">${g.n}</td><td class="num">${nf(g.q, 3)}</td><td class="num">${tl(g.v / g.q)}</td></tr>`).join('')}</tbody></table></div>
+    <h3>Tüm alışlar</h3>
+    <div class="tablewrap"><table><thead><tr><th>Tarih</th><th>Fatura</th><th>Tedarikçi</th><th>Depo</th><th class="num">Miktar</th><th class="num">Birim fiyat</th><th class="num">İsk.</th><th class="num">Stok birim fiyatı</th></tr></thead><tbody>
+      ${L.map(x => `<tr><td>${fmtDate(x.invoice_date)}</td><td>${esc(x.invoice_number || '')}</td><td>${esc(x.supplier)}</td><td>${esc(x.warehouse || '')}</td>
+        <td class="num">${nf(x.quantity, 3)} ${esc(x.unit_code || '')}</td><td class="num">${tl(x.unit_price)}</td><td class="num">${Number(x.discount_percent) ? '%' + nf(x.discount_percent, 1) : ''}</td><td class="num"><b>${tl(x.base_price)}</b></td></tr>`).join('')}</tbody></table></div>`);
+  d.querySelector('[data-x]').onclick = closeDrawer;
+}
+['apFrom', 'apTo'].forEach(i => $('#' + i).addEventListener('change', () => loadPrices().catch(e => toast(e.message, true))));
+$('#apSearch').addEventListener('input', prDraw); $('#apOnly').addEventListener('change', prDraw);
+$('#apXls').onclick = () => exportXlsx(`Alis fiyatlari ${$('#apFrom').value} ${$('#apTo').value}`, `${S.ref.company.name} — alış fiyatları ${fmtDate($('#apFrom').value)}–${fmtDate($('#apTo').value)}`, 'Alış fiyatları',
+  prFiltered().map(r => ({ Kod: r.item_code, Kalem: r.item_name, Birim: r.base_unit, 'Son alış': fmtDate(r.last_date), 'Son tedarikçi': r.last_supplier || '', 'Son fiyat': Number(r.last_price),
+    'Önceki fiyat': r.prev_price == null ? '' : Number(r.prev_price), 'Değişim %': r.change_pct == null ? '' : Number(r.change_pct), 'En düşük': Number(r.min_price), Ortalama: Number(r.avg_price),
+    'En yüksek': Number(r.max_price), 'Alış sayısı': r.purchases }))).catch(e => toast(e.message, true));
+
+/* ============ KİRA / STOPAJ (35C) ============ */
+let RN = { rows: [], month_closed: false, defs: [] };
+function rnYM() { const v = $('#rnMonth').value || today().slice(0, 7); return [Number(v.slice(0, 4)), Number(v.slice(5, 7))]; }
+async function loadRents() {
+  if (!$('#rnMonth').value) { const d = new Date(today()); if (d.getDate() < 25) d.setMonth(d.getMonth() - 1); $('#rnMonth').value = d.toISOString().slice(0, 7); }
+  const [y, m] = rnYM(), cid = S.company.company_id;
+  const [M, D] = await Promise.all([rpc('rent_month', { p_company_id: cid, p_year: y, p_month: m }), rpc('rent_contract_list', { p_company_id: cid })]);
+  RN = { rows: M.rows, month_closed: M.month_closed, period_end: M.period_end, defs: D };
+  const done = RN.rows.filter(r => r.accrual_id), sum = (L, k) => L.reduce((a, r) => a + Number(r[k]), 0);
+  $('#rnKpis').innerHTML = `<div class="kpi"><span>${AYLAR[m - 1]} ${y} — brüt kira</span><b>${tl(sum(RN.rows, 'gross_amount'))}</b><span>${RN.rows.length} kira</span></div>
+    <div class="kpi"><span>Stopaj (muhtasar)</span><b>${tl(sum(done, 'withholding_amount'))}</b><span>kesilen ${done.length} tahakkuktan</span></div>
+    <div class="kpi"><span>Kiraya verenlere net</span><b>${tl(sum(RN.rows, 'net_amount'))}</b><span>${RN.month_closed ? 'ay kapalı' : RN.rows.length - done.length ? (RN.rows.length - done.length) + ' tahakkuk bekliyor' : 'hepsi kesildi'}</span></div>`;
+  $('#rnBody').innerHTML = RN.rows.length ? RN.rows.map(r => `<tr><td>${r.accrual_id || RN.month_closed ? '' : `<input type="checkbox" data-rn="${r.rent_id}" checked>`}</td>
+      <td>${esc(r.partner_name)} <span class="muted">${esc(r.partner_code)}</span></td><td>${esc(r.property)}</td><td class="num">${tl(r.net_amount)}</td><td class="num">%${nf(r.withholding_rate, 0)}</td>
+      <td class="num">${tl(r.gross_amount)}</td><td class="num">${tl(r.withholding_amount)}</td><td>${esc(r.expense_account)}</td>
+      <td>${r.accrual_id ? `<span class="tag ok">kesildi</span> <span class="muted">${esc(r.entry_number || '')} · ${fmtDate(r.accrual_date)}</span>` : '<span class="tag warn">bekliyor</span>'}</td>
+      <td>${r.accrual_id && !RN.month_closed ? `<button class="btn small" data-rnx="${r.accrual_id}">İptal</button>` : ''}</td></tr>`).join('')
+    : '<tr><td colspan="10" class="empty">Bu ay için aktif kira yok. "+ Yeni kira tanımı" ile ekleyin.</td></tr>';
+  $('#rnFoot').innerHTML = RN.rows.length ? `<tr><td colspan="3"><b>Toplam</b></td><td class="num"><b>${tl(sum(RN.rows, 'net_amount'))}</b></td><td></td><td class="num"><b>${tl(sum(RN.rows, 'gross_amount'))}</b></td><td class="num"><b>${tl(sum(RN.rows, 'withholding_amount'))}</b></td><td colspan="3"></td></tr>` : '';
+  $('#rnAll').checked = true;
+  $('#rnBody').querySelectorAll('[data-rnx]').forEach(b => b.onclick = async () => { const why = prompt('İptal nedeni (fiş ters kayda alınır):'); if (!why) return;
+    try { toast(await rpc('rent_accrual_cancel', { p_company_id: cid, p_id: num(b.dataset.rnx), p_reason: why })); loadRents(); } catch (e) { toast(e.message, true); } });
+  $('#rnDefs').innerHTML = RN.defs.length ? RN.defs.map(c => `<tr class="${c.is_active ? '' : 'inactive'}" data-rnd="${c.id}" style="cursor:pointer"><td>${esc(c.partner_name)}</td><td>${esc(c.property)}</td>
+      <td class="num">${tl(c.net_amount)}</td><td class="num">%${nf(c.withholding_rate, 0)}</td><td class="num">${tl(c.gross_amount)}</td><td>${esc(c.expense_account)}</td>
+      <td>${fmtDate(c.start_date)} – ${c.end_date ? fmtDate(c.end_date) : 'süresiz'}${c.is_active ? '' : ' <span class="tag">pasif</span>'}</td><td>${esc(c.last_period || '–')}</td></tr>`).join('')
+    : '<tr><td colspan="8" class="empty">Kira tanımı yok</td></tr>';
+  $('#rnDefs').querySelectorAll('[data-rnd]').forEach(tr => tr.onclick = () => rnForm(RN.defs.find(c => c.id === num(tr.dataset.rnd))));
+}
+async function rnForm(c) {
+  const cid = S.company.company_id;
+  let sup, acc; try { [sup, acc] = await Promise.all([rpc('partner_balances_list', { p_company_id: cid, p_type: 'supplier' }), loadAccounts()]); } catch (e) { toast(e.message, true); return; }
+  const exp = acc.filter(a => /^[67]/.test(a.account_code));
+  const defAcc = c ? c.expense_account_id : (exp.find(a => a.account_code === '770') || exp[0] || {}).id;
+  const d = openDrawer(`<div class="drawer-head"><h2>${c ? 'Kira tanımı' : 'Yeni kira tanımı'}</h2><button class="btn" data-x>Kapat</button></div>
+    <div class="grid">
+      <div class="span2"><label>Kiraya veren (cari)</label><select id="rfP"><option value="">Seçin…</option>${sup.map(p => `<option value="${p.partner_id}" ${c && c.partner_id === p.partner_id ? 'selected' : ''}>${esc(p.partner_name)} (${esc(p.partner_code)})</option>`).join('')}</select></div>
+      <div><label>Mülk / açıklama</label><input id="rfProp" value="${esc(c ? c.property : '')}" placeholder="ör. Otel binası, lojman"></div>
+      <div><label>Net aylık kira (₺)</label><input id="rfNet" style="text-align:right" value="${c ? plain(c.net_amount) : ''}"></div>
+      <div><label>Stopaj oranı (%)</label><input id="rfRate" style="text-align:right" value="${c ? plain(c.withholding_rate) : '20'}"></div>
+      <div><label>Brüt / stopaj</label><div id="rfCalc" class="muted">–</div></div>
+      <div class="span2"><label>Gider hesabı</label><select id="rfAcc">${exp.map(a => `<option value="${a.id}" ${a.id === defAcc ? 'selected' : ''}>${esc(a.account_code + ' ' + a.account_name)}</option>`).join('')}</select></div>
+      <div><label>Başlangıç</label><input type="date" id="rfStart" value="${c ? c.start_date : today().slice(0, 8) + '01'}"></div>
+      <div><label>Bitiş (boş = süresiz)</label><input type="date" id="rfEnd" value="${c && c.end_date ? c.end_date : ''}"></div>
+      <div><label class="chk"><input type="checkbox" id="rfAct" ${!c || c.is_active ? 'checked' : ''}> Aktif</label></div>
+      <div class="span2"><label>Not</label><input id="rfDesc" value="${esc(c && c.description || '')}"></div>
+    </div>
+    <div class="note">Kiraya veren cari kartı yoksa önce Hesap planı / cari ekranından açın (tedarikçi). Tutar değişirse bu tanımı güncelleyin; kesilmiş eski tahakkuklar değişmez.</div>
+    <div class="footer-actions"><div class="msg" id="rfMsg"></div><button class="btn primary" id="rfSave">Kaydet</button></div>`);
+  d.querySelector('[data-x]').onclick = closeDrawer;
+  const calc = () => { const n = numIn(d.querySelector('#rfNet').value), r = numIn(d.querySelector('#rfRate').value);
+    d.querySelector('#rfCalc').textContent = n && r != null && r < 100 ? `brüt ${tl(Math.round(n / (1 - r / 100) * 100) / 100)} · stopaj ${tl(Math.round(n / (1 - r / 100) * 100) / 100 - n)}` : '–'; };
+  ['#rfNet', '#rfRate'].forEach(i => d.querySelector(i).addEventListener('input', calc)); calc();
+  d.querySelector('#rfSave').onclick = async () => { const v = i => d.querySelector(i).value;
+    try { await rpc('rent_contract_save', { p_company_id: cid, p_id: c ? c.id : null, p_partner_id: num(v('#rfP')), p_property: v('#rfProp'), p_net_amount: numIn(v('#rfNet')),
+        p_withholding_rate: numIn(v('#rfRate')), p_expense_account_id: num(v('#rfAcc')), p_start_date: v('#rfStart') || null, p_end_date: v('#rfEnd') || null,
+        p_is_active: d.querySelector('#rfAct').checked, p_description: v('#rfDesc') });
+      toast('Kira tanımı kaydedildi'); closeDrawer(); loadRents(); } catch (e) { const m = d.querySelector('#rfMsg'); m.className = 'msg err'; m.textContent = e.message; } };
+}
+$('#rnNew').onclick = () => rnForm(null);
+$('#rnMonth').addEventListener('change', () => loadRents().catch(e => toast(e.message, true)));
+$('#rnAll').addEventListener('change', () => $('#rnBody').querySelectorAll('[data-rn]').forEach(x => x.checked = $('#rnAll').checked));
+$('#rnAccrue').onclick = async () => { const ids = [...$('#rnBody').querySelectorAll('[data-rn]:checked')].map(x => num(x.dataset.rn)); const [y, m] = rnYM();
+  if (!ids.length) { toast('Tahakkuk kesilecek kira seçin', true); return; }
+  const dt = prompt(`${AYLAR[m - 1]} ${y} — ${ids.length} kira için tahakkuk fişi kesilecek. Fiş tarihi (GG.AA.YYYY):`, fmtDate(RN.period_end)); if (!dt) return;
+  const p = dt.trim().split('.'); const iso = p.length === 3 ? `${p[2]}-${p[1].padStart(2, '0')}-${p[0].padStart(2, '0')}` : null;
+  try { toast(await rpc('rent_accrue', { p_company_id: S.company.company_id, p_year: y, p_month: m, p_date: iso, p_rent_ids: ids })); loadRents(); } catch (e) { toast(e.message, true); } };
+$('#rnXls').onclick = async () => { const [y, m] = rnYM();
+  try { await exportXlsx(`Kira stopaj ${y}-${String(m).padStart(2, '0')}`, `${S.ref.company.name} — kira stopajı (muhtasar) ${AYLAR[m - 1]} ${y}`, 'Kira stopaj',
+    RN.rows.filter(r => r.accrual_id).map(r => ({ 'Kiraya veren': r.partner_name, 'Vergi / TC no': r.tax_number || '', Mülk: r.property, 'Brüt kira': Number(r.gross_amount),
+      'Stopaj %': Number(r.withholding_rate), Stopaj: Number(r.withholding_amount), 'Net kira': Number(r.net_amount), 'Fiş': r.entry_number || '' }))); } catch (e) { toast(e.message, true); } };
+
+/* ============ ÇEK / SENET (35B) ============ */
+const CHKIND = { cheque_received: 'Alınan çek', note_received: 'Alacak senedi', cheque_given: 'Verilen çek', note_given: 'Borç senedi' };
+const CH_OPEN = ['portfolio', 'at_bank', 'issued'];
+let CH_ROWS = [];
+const chTag = r => `<span class="tag ${({ portfolio: 'ok', at_bank: 'warn', issued: 'warn', returned: 'bad' })[r.status] || ''}">${esc(r.status_label)}</span>`;
+async function loadCheques() {
+  const cid = S.company.company_id;
+  const [rows, ds] = await Promise.all([rpc('cheque_list', { p_company_id: cid, p_group: $('#chGroup').value || null, p_open_only: $('#chOpen').checked }),
+    rpc('cheque_due_summary', { p_company_id: cid })]);
+  CH_ROWS = rows;
+  $('#chKpis').innerHTML = `<div class="kpi"><span>Alınan — vadesi geçmiş</span><b class="${Number(ds.recv_overdue_n) ? 'neg' : ''}">${tl(ds.recv_overdue_amt)}</b><span>${ds.recv_overdue_n} adet</span></div>
+    <div class="kpi"><span>Alınan — 7 gün içinde</span><b>${tl(ds.recv_week_amt)}</b><span>${ds.recv_week_n} adet</span></div>
+    <div class="kpi"><span>Verilen — vadesi geçmiş</span><b class="${Number(ds.given_overdue_n) ? 'neg' : ''}">${tl(ds.given_overdue_amt)}</b><span>${ds.given_overdue_n} adet</span></div>
+    <div class="kpi"><span>Verilen — 7 gün içinde</span><b>${tl(ds.given_week_amt)}</b><span>${ds.given_week_n} adet</span></div>`;
+  chDraw();
+}
+function chFiltered() {
+  const q = ($('#chSearch').value || '').toLocaleLowerCase('tr');
+  return CH_ROWS.filter(r => !q || [r.partner_name, r.document_number, r.bank_name, r.branch_name, r.drawer_name].join(' ').toLocaleLowerCase('tr').includes(q));
+}
+function chDraw() {
+  const rows = chFiltered();
+  $('#chBody').innerHTML = rows.length ? rows.map(r => `<tr class="${r.status === 'cancelled' ? 'inactive' : ''}" data-ch="${r.id}" style="cursor:pointer">
+      <td>${esc(CHKIND[r.kind])}${r.is_opening ? ' <span class="tag">açılış</span>' : ''}</td><td>${esc(r.document_number || '')}</td><td>${esc(r.partner_name || '')}</td>
+      <td>${esc([r.bank_name, r.branch_name].filter(Boolean).join(' / '))}</td><td>${esc(r.drawer_name || '')}</td><td>${fmtDate(r.issue_date)}</td><td>${fmtDate(r.due_date)}</td>
+      <td class="num ${CH_OPEN.includes(r.status) && r.days < 0 ? 'neg' : ''}">${CH_OPEN.includes(r.status) ? r.days : ''}</td><td class="num">${tl(r.amount)}</td>
+      <td>${chTag(r)}${r.last_to ? ' <span class="muted">' + esc(r.last_to) + '</span>' : ''}</td></tr>`).join('')
+    : '<tr><td colspan="10" class="empty">Kayıt yok</td></tr>';
+  $('#chFoot').innerHTML = rows.length ? `<tr><td colspan="8"><b>Toplam (${rows.length} adet)</b></td><td class="num"><b>${tl(rows.reduce((a, r) => a + Number(r.amount), 0))}</b></td><td></td></tr>` : '';
+  $('#chBody').querySelectorAll('[data-ch]').forEach(tr => tr.onclick = () => chView(num(tr.dataset.ch)));
+}
+async function chView(id) {
+  const cid = S.company.company_id;
+  let c, sup;
+  try { [c, sup] = await Promise.all([rpc('cheque_detail', { p_company_id: cid, p_id: id }), rpc('partner_balances_list', { p_company_id: cid, p_type: 'supplier' }).catch(() => [])]);
+    if (!FN_TREAS.length) FN_TREAS = await rpc('treasury_overview', { p_company_id: cid }); } catch (e) { toast(e.message, true); return; }
+  const recv = /received/.test(c.kind), st = c.status;
+  const acts = (recv ? [st === 'portfolio' && ['at_bank', 'Bankaya tahsile ver'], ['portfolio', 'at_bank'].includes(st) && ['collect', 'Tahsil edildi'],
+                        st === 'portfolio' && ['endorse', 'Ciro et (tedarikçiye ver)'], ['portfolio', 'at_bank'].includes(st) && ['return', 'Karşılıksız / iade (cariye geri borç)']]
+                     : [st === 'issued' && ['pay', 'Ödendi (bankadan / kasadan)'], st === 'issued' && ['return', 'Geri alındı (tedarikçi iade etti)']]).filter(Boolean);
+  const canUndo = st !== 'cancelled' && c.events.some(e => !e.undone && !['undo', 'cancel'].includes(e.event_type));
+  const EV = { receive: 'Alındı (tahsilat)', issue: 'Verildi (ödeme)', opening: 'Açılış portföyü', at_bank: 'Bankaya tahsile verildi', collect: 'Tahsil edildi', endorse: 'Ciro edildi',
+    return: recv ? 'Karşılıksız / iade' : 'Geri alındı', pay: 'Ödendi', cancel: 'İptal', undo: 'İşlem geri alındı' };
+  const d = openDrawer(`<div class="drawer-head"><h2>${esc(CHKIND[c.kind])} ${esc(c.document_number || '')}</h2>${chTag(c)}<button class="btn" data-x>Kapat</button></div>
+    <div class="grid">
+      <div class="span2"><label>Cari</label><div>${esc(c.partner_name || '–')}</div></div>
+      <div><label>Tutar</label><div><b>${tl(c.amount)}</b></div></div>
+      <div class="span2"><label>Tarih → vade</label><div>${fmtDate(c.issue_date)} → <b>${fmtDate(c.due_date)}</b>${CH_OPEN.includes(st) ? ` <span class="${c.days < 0 ? 'neg' : 'muted'}">(${c.days < 0 ? (-c.days) + ' gün geçti' : c.days + ' gün kaldı'})</span>` : ''}</div></div>
+      <div><label>Portföy hesabı</label><div>${esc(c.treasury_name)}</div></div>
+      <div><label>Çek / senet no</label><input id="chiNo" value="${esc(c.document_number || '')}"></div>
+      <div><label>Banka</label><input id="chiBank" value="${esc(c.bank_name || '')}"></div>
+      <div><label>Şube</label><input id="chiBranch" value="${esc(c.branch_name || '')}"></div>
+      <div><label>Keşideci / borçlu</label><input id="chiDrawer" value="${esc(c.drawer_name || '')}"></div>
+      <div class="span2"><label>Açıklama</label><input id="chiDesc" value="${esc(c.description || '')}"></div>
+    </div>
+    <div class="footer-actions" style="justify-content:flex-start"><button class="btn" id="chiSave">Bilgileri kaydet</button></div>
+    ${acts.length ? `<h3>İşlem yap</h3><div class="grid">
+      <div class="span2"><label>İşlem</label><select id="chA">${acts.map(a => `<option value="${a[0]}">${a[1]}</option>`).join('')}</select></div>
+      <div><label>Tarih</label><input type="date" id="chD" value="${today()}"></div>
+      <div class="span2" id="chTBox"><label id="chTLbl"></label><select id="chT"></select></div>
+      <div class="span2"><label id="chNLbl">Not</label><input id="chN"></div>
+    </div>
+    <div class="footer-actions"><div class="msg" id="chMsg"></div><button class="btn primary" id="chGo">Uygula</button></div>` : ''}
+    <h3>Hareketler</h3>
+    <div class="tablewrap"><table><thead><tr><th>Tarih</th><th>İşlem</th><th>Yeni durum</th><th>Kime / nereye</th><th>Fiş</th><th>Not</th></tr></thead><tbody>
+      ${c.events.map(e => `<tr class="${e.undone ? 'inactive' : ''}"><td>${fmtDate(e.event_date)}</td><td>${esc(EV[e.event_type] || e.event_type)}${e.undone ? ' <span class="tag">geri alındı</span>' : ''}</td>
+        <td>${esc(e.new_status || '')}</td><td>${esc(e.partner_name || e.treasury_name || '')}</td><td>${esc(e.entry_number || '')}</td><td class="muted">${esc(e.description || '')}</td></tr>`).join('')}
+    </tbody></table></div>
+    <div class="footer-actions"><div class="msg" id="chUMsg"></div>${canUndo ? '<button class="btn" id="chUndo" title="Son işlemin muhasebe kaydını ters çevirir ve çek/senedi önceki durumuna döndürür">Son işlemi geri al</button>' : ''}</div>`);
+  d.querySelector('[data-x]').onclick = closeDrawer;
+  const err = (sel, e) => { const m = d.querySelector(sel); m.className = 'msg err'; m.textContent = e.message; };
+  d.querySelector('#chiSave').onclick = async () => { try { toast(await rpc('cheque_update', { p_company_id: cid, p_id: c.id, p_document_number: d.querySelector('#chiNo').value,
+      p_bank_name: d.querySelector('#chiBank').value, p_branch_name: d.querySelector('#chiBranch').value, p_drawer_name: d.querySelector('#chiDrawer').value,
+      p_description: d.querySelector('#chiDesc').value })); loadCheques().catch(() => {}); } catch (e) { toast(e.message, true); } };
+  if (acts.length) {
+    const upd = () => { const a = d.querySelector('#chA').value, box = d.querySelector('#chTBox'), sel = d.querySelector('#chT'), lbl = d.querySelector('#chTLbl');
+      box.classList.toggle('hidden', a === 'return');
+      if (a === 'endorse') { lbl.textContent = 'Ciro edilen tedarikçi'; sel.innerHTML = '<option value="">Seçin…</option>' + sup.map(p => `<option value="${p.partner_id}">${esc(p.partner_name)} (${esc(p.partner_code)}) — bakiye ${tl(p.balance)}</option>`).join(''); }
+      else if (a === 'at_bank') { lbl.textContent = 'Tahsile verilen banka'; sel.innerHTML = fnTreasOpts(['bank']); }
+      else if (a === 'collect') { lbl.textContent = 'Paranın girdiği banka / kasa'; sel.innerHTML = (st === 'at_bank' ? '<option value="">Tahsile verildiği banka</option>' : '') + fnTreasOpts(['bank', 'cash']); }
+      else if (a === 'pay') { lbl.textContent = 'Ödemenin çıktığı banka / kasa'; sel.innerHTML = fnTreasOpts(['bank', 'cash']); }
+      d.querySelector('#chNLbl').textContent = a === 'return' ? 'Neden (zorunlu: karşılıksız, iade…)' : 'Not'; };
+    d.querySelector('#chA').onchange = upd; upd();
+    d.querySelector('#chGo').onclick = async () => { const a = d.querySelector('#chA').value, t = d.querySelector('#chT').value;
+      if (!confirm(`${d.querySelector('#chA').selectedOptions[0].text} — ${tl(c.amount)} işlensin mi? Muhasebe fişi kesilir.`)) return;
+      try { toast(await rpc('cheque_action', { p_company_id: cid, p_id: c.id, p_action: a, p_date: d.querySelector('#chD').value, p_target_id: a !== 'return' && t ? num(t) : null,
+          p_fee: 0, p_fee_account_id: null, p_note: d.querySelector('#chN').value })); FN_TREAS = []; loadCheques().catch(() => {}); chView(c.id); } catch (e) { err('#chMsg', e); } };
+  }
+  if (canUndo) d.querySelector('#chUndo').onclick = async () => { const why = prompt('Geri alma nedeni (fiş açıklamasına yazılır):'); if (!why) return;
+    try { toast(await rpc('cheque_undo', { p_company_id: cid, p_id: c.id, p_reason: why })); FN_TREAS = []; loadCheques().catch(() => {}); chView(c.id); } catch (e) { err('#chUMsg', e); } };
+}
+async function chForm() {
+  const cid = S.company.company_id;
+  let sup, cus; try { [sup, cus] = await Promise.all([rpc('partner_balances_list', { p_company_id: cid, p_type: 'supplier' }), rpc('partner_balances_list', { p_company_id: cid, p_type: 'customer' })]); }
+  catch (e) { toast(e.message, true); return; }
+  const d = openDrawer(`<div class="drawer-head"><h2>Yeni çek / senet</h2><button class="btn" data-x>Kapat</button></div>
+    <div class="grid">
+      <div><label>Tür</label><select id="cnK"><option value="cheque_received">Alınan çek (müşteriden)</option><option value="note_received">Alacak senedi (müşteriden)</option>
+        <option value="cheque_given">Verilen çek (tedarikçiye)</option><option value="note_given">Borç senedi (tedarikçiye)</option></select></div>
+      <div class="span2"><label>Cari</label><select id="cnP"></select></div>
+      <div><label>Alış / veriliş tarihi</label><input type="date" id="cnD" value="${today()}"></div>
+      <div><label>Vade</label><input type="date" id="cnV"></div>
+      <div><label>Tutar (₺)</label><input id="cnA" style="text-align:right"></div>
+      <div><label>Çek / senet no</label><input id="cnNo"></div>
+      <div><label>Banka</label><input id="cnB"></div>
+      <div><label>Şube</label><input id="cnS"></div>
+      <div><label>Keşideci / borçlu</label><input id="cnKe"></div>
+      <div class="span2"><label>Açıklama</label><input id="cnDesc"></div>
+      <div style="grid-column:1/-1"><label class="chk"><input type="checkbox" id="cnO"> Açılış portföyü: 1 Ocak'ta elde olan / ödenmemiş çek-senet (muhasebe fişi kesilmez, bakiye açılış mizanından gelir)</label></div>
+    </div>
+    <div class="note">Alınan çek/senet kaydedilince müşterinin carisine tahsilat (101 / 121), verilen çek/senet tedarikçinin carisine ödeme (103 / 321) olarak işlenir. Portföy hesabı yoksa ilk kayıtta kendiliğinden açılır.</div>
+    <div class="footer-actions"><div class="msg" id="cnMsg"></div><button class="btn primary" id="cnSave">Kaydet</button></div>`);
+  d.querySelector('[data-x]').onclick = closeDrawer;
+  const fillP = () => { const L = /received/.test(d.querySelector('#cnK').value) ? cus : sup;
+    d.querySelector('#cnP').innerHTML = '<option value="">Seçin…</option>' + L.map(p => `<option value="${p.partner_id}">${esc(p.partner_name)} (${esc(p.partner_code)}) — bakiye ${tl(p.balance)}</option>`).join(''); };
+  d.querySelector('#cnK').onchange = fillP; fillP();
+  d.querySelector('#cnSave').onclick = async () => { const m = d.querySelector('#cnMsg'), v = sel => d.querySelector(sel).value;
+    try { const r = await rpc('cheque_create', { p_company_id: cid, p_kind: v('#cnK'), p_partner_id: num(v('#cnP')), p_date: v('#cnD') || null, p_due_date: v('#cnV') || null,
+        p_amount: numIn(v('#cnA')), p_document_number: v('#cnNo'), p_bank_name: v('#cnB'), p_branch_name: v('#cnS'), p_drawer_name: v('#cnKe'), p_description: v('#cnDesc'),
+        p_opening: d.querySelector('#cnO').checked, p_treasury_id: null });
+      toast(r.message); closeDrawer(); FN_TREAS = []; loadCheques().catch(e => toast(e.message, true)); } catch (e) { m.className = 'msg err'; m.textContent = e.message; } };
+}
+$('#chNew').onclick = chForm;
+['chGroup', 'chOpen'].forEach(i => $('#' + i).addEventListener('change', () => loadCheques().catch(e => toast(e.message, true))));
+$('#chSearch').addEventListener('input', chDraw);
+$('#chXls').onclick = async () => { try { await exportXlsx('Cek senet ' + today(), `${S.ref.company.name} — çek / senet listesi (${today()})`, 'Çek-senet',
+  chFiltered().map(r => ({ Tür: CHKIND[r.kind], No: r.document_number || '', Cari: r.partner_name || '', Banka: r.bank_name || '', Şube: r.branch_name || '', Keşideci: r.drawer_name || '',
+    Tarih: fmtDate(r.issue_date), Vade: fmtDate(r.due_date), Gün: CH_OPEN.includes(r.status) ? r.days : '', Tutar: Number(r.amount), Durum: r.status_label, 'Son işlem': r.last_to || '' }))); }
+  catch (e) { toast(e.message, true); } };
+
 /* ============ KASA & BANKA ============ */
 let FN_TAB = 'treasury', FN_TREAS = [], FN_MOVES = [];
 const TKIND = { cash: 'Kasa', bank: 'Banka', pos: 'POS cihazı', company_card: 'Şirket kartı', cheque_received: 'Alınan çekler', cheque_given: 'Verilen çekler', note_received: 'Alacak senetleri', note_given: 'Borç senetleri' };
@@ -2577,7 +2917,7 @@ const TMTYPE = { transfer: 'Virman', expense: 'Para çıkışı', income: 'Para 
 const PERS = { '335': 'Maaş ödemesi', '336': 'İcra ödemesi', '196': 'Personel avansı' };
 document.querySelectorAll('[data-fntab]').forEach(b => b.onclick = () => { FN_TAB = b.dataset.fntab;
   document.querySelectorAll('[data-fntab]').forEach(x => x.classList.toggle('primary', x === b));
-  ['treasury', 'partner', 'personnel', 'balances'].forEach(t => $('#fn' + t[0].toUpperCase() + t.slice(1)).classList.toggle('hidden', t !== FN_TAB));
+  ['treasury', 'partner', 'personnel', 'balances', 'cheques', 'rents'].forEach(t => $('#fn' + t[0].toUpperCase() + t.slice(1)).classList.toggle('hidden', t !== FN_TAB));
   loadFinance().catch(e => toast(e.message, true)); });
 ['fnFrom', 'fnTo'].forEach(i => $('#' + i).addEventListener('change', () => loadFinance().catch(e => toast(e.message, true))));
 ['fnBalType', 'fnBalNz'].forEach(i => $('#' + i).addEventListener('change', () => loadFinance().catch(e => toast(e.message, true))));
@@ -2591,6 +2931,8 @@ function fnBindCancel(host) {
 }
 async function loadFinance() {
   FN_TREAS = await rpc('treasury_overview', { p_company_id: S.company.company_id });
+  if (FN_TAB === 'cheques') return loadCheques();
+  if (FN_TAB === 'rents') return loadRents();
   if (FN_TAB === 'treasury') {
     const act = FN_TREAS.filter(t => t.is_active);
     $('#fnCards').innerHTML = act.map(t => `<div class="kpi click" data-tid="${t.id}" style="cursor:pointer"><span>${esc(TKIND[t.kind] || t.kind)} · ${esc(t.account_code)}</span><b>${tl(t.balance)}</b><span>${esc(t.name)}</span></div>`).join('')
@@ -2921,9 +3263,25 @@ async function loadDashboard() {
   if (!D.prev_vat_closed && !D.prev_month_closed && day <= 28) A.push(['warn', `${D.prev_period} KDV: beyan son günü ayın 28'i, mahsup fişi henüz kesilmedi`, 'closing']);
   if (BK) { const h = agoH(BK.last_ok && BK.last_ok.backup_at); if (h === null || h > 30) A.push(['warn', BK.last_ok ? 'Son yedek ' + fmtTs(BK.last_ok.backup_at) + ' — gece yedeği çalışmamış olabilir' : 'Henüz yedek alınmadı', 'closing']);
     if (Number(BK.db_used_percent) >= 80) A.push(['bad', `Veritabanı 500 MB sınırının %${nf(BK.db_used_percent, 0)}'inde`, 'closing']); }
+  const CQ = await rpc('cheque_due_summary', { p_company_id: cid }).catch(() => null);
+  if (CQ) {
+    if (num0(CQ.recv_overdue_n)) A.push(['bad', `Vadesi geçmiş alınan çek/senet: ${CQ.recv_overdue_n} adet, ${tl(CQ.recv_overdue_amt)} — tahsil edin ya da durumunu işleyin`, 'finance:cheques']);
+    if (num0(CQ.recv_week_n)) A.push(['warn', `7 gün içinde vadesi gelen alınan çek/senet: ${CQ.recv_week_n} adet, ${tl(CQ.recv_week_amt)}`, 'finance:cheques']);
+    if (num0(CQ.given_overdue_n)) A.push(['bad', `Vadesi geçmiş verilen çek/senet (ödendi işlenmemiş): ${CQ.given_overdue_n} adet, ${tl(CQ.given_overdue_amt)}`, 'finance:cheques']);
+    if (num0(CQ.given_week_n)) A.push(['warn', `7 gün içinde ödenecek verilen çek/senet: ${CQ.given_week_n} adet, ${tl(CQ.given_week_amt)} — bankada para olmalı`, 'finance:cheques']);
+  }
+  const BM = await rpc('stock_below_min', { p_company_id: cid }).catch(() => []);
+  if (BM.length) A.push(['warn', `Minimum stok altında ${BM.length} kalem — sipariş önerisine bakın`, 'onhand:min']);
+  const RS = await rpc('rent_status', { p_company_id: cid }).catch(() => null);
+  if (RS && num0(RS.prev_missing)) A.push(['warn', `${RS.prev_period} kira tahakkuku kesilmemiş: ${RS.prev_missing} kira`, 'finance:rents']);
+  if (RS && num0(RS.cur_missing)) A.push(['warn', `${RS.cur_period} kira tahakkuku henüz kesilmedi: ${RS.cur_missing} kira (ay sonu)`, 'finance:rents']);
   $('#dbAlerts').innerHTML = A.length ? A.map(([l, t, p]) => `<div class="db-alert ${l}"><span>${l === 'bad' ? '✕' : '!'}</span><div>${t}</div><button class="btn small" data-go="${p}">Git</button></div>`).join('')
     : '<div class="db-alert ok"><span>✓</span><div>Bekleyen iş yok.</div></div>';
-  $('#dbAlerts').querySelectorAll('[data-go]').forEach(b => b.onclick = () => showPage(b.dataset.go));
+  $('#dbAlerts').querySelectorAll('[data-go]').forEach(b => b.onclick = () => { const [pg, tab] = b.dataset.go.split(':');
+    if (pg === 'onhand' && tab === 'min') { showPage('onhand'); minListView(); return; }
+    if (tab) { FN_TAB = tab; document.querySelectorAll('[data-fntab]').forEach(x => x.classList.toggle('primary', x.dataset.fntab === tab));
+      ['treasury', 'partner', 'personnel', 'balances', 'cheques', 'rents'].forEach(t => $('#fn' + t[0].toUpperCase() + t.slice(1)).classList.toggle('hidden', t !== tab)); }
+    showPage(pg); });
   // günlük satış çubukları
   const mx = Math.max(1, ...D.daily.map(x => num0(x.amount)));
   $('#dbDaily').innerHTML = `<div class="db-bars">${D.daily.map(x => `<div class="db-bar" title="${fmtDate(x.d)}: ${tl(x.amount)}"><i style="height:${Math.max(num0(x.amount) ? 3 : 0, num0(x.amount) / mx * 100)}%"></i><small>${Number(x.d.slice(8, 10))}</small></div>`).join('')}</div>`;
@@ -3400,6 +3758,8 @@ async function journalView(id) {
       <div class="span2"><label>Açıklama</label><div>${esc(j.description || '')}</div></div>
       <div><label>Hazırlayan / onaylayan</label><div>${esc(j.created_by || '–')}${j.approved_by ? ' / ' + esc(j.approved_by) : ''}</div></div>
       <div class="span2"><label>Kaynak</label><div>${esc(j.source_ref || '–')}</div></div>
+      ${j.parent ? `<div class="span2"><label>Ana fiş</label><div><a href="#" data-jopen="${j.parent.id}">${esc(j.parent.entry_number)}</a> <span class="muted">(bu fiş ona bağlı bir ek fiştir)</span></div></div>` : ''}
+      ${(j.supplements || []).length ? `<div class="span2"><label>Ek fişler</label><div>${j.supplements.map(x => `<a href="#" data-jopen="${x.id}">${esc(x.entry_number)}</a> <span class="muted">${x.status === 'draft' ? 'taslak' : 'kesin'} · ${tl(x.total)}</span>`).join(' &nbsp;·&nbsp; ')}</div></div>` : ''}
     </div>
     <div class="tablewrap" style="margin-top:14px"><table><thead><tr><th>Hesap kodu</th><th>Hesap adı</th><th>Açıklama</th><th class="num">Borç</th><th class="num">Alacak</th></tr></thead><tbody>
       ${j.lines.map(l => `<tr><td>${esc(l.account_code)}</td><td>${esc(l.account_name)}</td><td class="muted">${esc(l.description || '')}</td>
@@ -3414,6 +3774,7 @@ async function journalView(id) {
       ${draft && j.source_type === 'opening' && j.can_post ? '<button class="btn" id="jEdit" title="Açılış fişine satır ekleyin / değiştirin (Yetkili)">Düzenle</button>' : ''}
       ${posted && ['invoice', 'z_report', 'payroll', 'vat_close'].includes(j.source_type) && !j.month_closed && j.can_reverse ? '<button class="btn" id="jUnSrc" title="Fiş silinir, kaynak belge taslağa döner ve düzeltme ekranı açılır; yeniden kaydedince fiş yeniden kesilir">Fişi sil, belgeyi düzeltmeye aç</button>' : ''}
       ${posted && !j.is_manual && j.source_type !== 'journal_reversal' && j.source_type !== 'vat_close' ? '<button class="btn" id="jFixDoc" title="Bu fişin satırlarını ters çevirip yeni bir düzeltme fişi taslağı açar; doğru satırları ekleyip kesinleştirin">Düzeltme fişi aç</button>' : ''}
+      ${posted && !j.month_closed ? '<button class="btn" id="jSupp" title="Bu fişe bağlı, aynı tarihli boş bir ek fiş açar (maliyet ilavesi, hesap aktarımı, yuvarlama…). Ana fiş değişmez.">Ek fiş aç</button>' : ''}
       ${posted && (j.is_manual || j.source_type === 'journal_reversal') && !j.month_closed && j.can_reverse ? '<button class="btn" id="jDel">Sil</button>' : ''}
       ${posted && j.is_manual && !j.reversed_by && !j.month_closed && j.can_reverse ? '<button class="btn" id="jUnpost" title="Aynı numarayla taslağa döner; düzeltip yeniden kesinleştirin">Taslağa al (düzenle)</button>' : ''}
       ${posted && j.is_manual && !j.reversed_by && j.month_closed && j.can_reverse ? '<button class="btn" id="jRev">Ters kayıt</button><button class="btn" id="jFix" title="Ters kaydı alır ve doğrusunu girmeniz için kopyasını açar">Düzelt</button>' : ''}
@@ -3442,6 +3803,8 @@ async function journalView(id) {
   });
   on('#jFixDoc', async () => journalForm(null, { desc: `Düzeltme: ${j.entry_number} — ${j.description || ''}`.slice(0, 200),
     lines: j.lines.map(l => ({ account_id: l.account_id, debit: Number(l.credit) || null, credit: Number(l.debit) || null, description: 'Ters: ' + (l.description || j.entry_number) })) }));
+  on('#jSupp', async () => { const r = await rpc('journal_supplement', { p_company_id: S.company.company_id, p_id: j.id }); toast(r.message); loadJournals(); journalForm(r.draft_id); });
+  d.querySelectorAll('[data-jopen]').forEach(a => { a.onclick = e => { e.preventDefault(); journalView(Number(a.dataset.jopen)); }; });
   on('#jDel', async () => { if (!confirm(`Fiş ${j.entry_number} silinsin mi?`)) return; toast(await rpc('journal_delete', { p_company_id: S.company.company_id, p_id: j.id, p_reason: 'Ekrandan silindi' })); closeDrawer(); loadJournals(); });
   on('#jUnpost', async () => { if (!confirm(`Fiş ${j.entry_number} taslağa alınsın mı? Düzeltip yeniden kesinleştirirsiniz.`)) return;
     const nid = await rpc('journal_unpost', { p_company_id: S.company.company_id, p_id: j.id, p_reason: 'Düzeltme için taslağa alındı' }); toast('Fiş taslağa alındı'); loadJournals(); journalForm(nid); });
@@ -3457,7 +3820,8 @@ async function journalForm(id, pre) {
   const accLabel = a => a ? a.account_code + ' ' + a.account_name : '';
   const accById = idv => ACCOUNTS.find(a => a.id === idv);
   const head = j ? { date: j.entry_date, desc: j.description || '' } : { date: today(), desc: (pre && pre.desc) || '' };
-  const lines = j ? j.lines.map(l => ({ account_id: l.account_id, debit: Number(l.debit) || null, credit: Number(l.credit) || null, description: l.description || '' }))
+  const lines = j && j.lines.length ? j.lines.map(l => ({ account_id: l.account_id, debit: Number(l.debit) || null, credit: Number(l.credit) || null, description: l.description || '' }))
+              : j ? [{ account_id: null, debit: null, credit: null, description: '' }, { account_id: null, debit: null, credit: null, description: '' }]
               : pre && pre.lines ? pre.lines
                   : [{ account_id: null, debit: null, credit: null, description: '' }, { account_id: null, debit: null, credit: null, description: '' }];
   const d = openDrawer(`
