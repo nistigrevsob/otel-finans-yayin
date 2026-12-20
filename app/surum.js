@@ -1,1 +1,1 @@
-window.OF_SURUM = '2026.12.19-5';
+window.OF_SURUM = '2026.12.20-1';

@@ -4478,5 +4478,118 @@ $('#whBtn').onclick = warehousesView;
 /* ============ AÇILIŞ ============ */
 start();
 </script>
+<script>
+/* ============ ARANABİLİR SEÇİM KUTULARI (20.12.2026) ============
+   15'ten fazla seçeneği olan her listenin üstüne küçük bir arama kutusu koyar.
+   Yazdıkça liste daralır (Türkçe harf ve büyük/küçük harf farkı gözetmez, kelimeler sırasız).
+   Tek eşleşme kalınca kendiliğinden seçer; Enter ilk eşleşmeyi seçer; ↓ listeyi açar; Esc temizler.
+   Asıl <select> yerinde kalır, ekran kodu değeri aynen okur. data-nosearch olan listeye dokunmaz. */
+(function () {
+  const ESIK = 15;
+  // cari, stok kalemi, ürün, hesap ve personel listeleri seçenek sayısından bağımsız olarak hep aranabilir
+  const ZORLA = '#iSup,#sCust,#ptP,#rfP,#cnP,#addEmp,#cAcc,#dpAcc,#eAcc,#rfAcc,#cfAddItem,#avAct,' +
+                '[data-f="item"],[data-f="prod"],[data-f="acc"],[data-f="act"],[data-a]';
+  const gerekli = s => s.options.length > ESIK || (s.options.length > 3 && s.matches(ZORLA));
+  const css = document.createElement('style');
+  css.textContent =
+    '.ss-q{display:block;width:100%;margin:0 0 3px;padding:3px 8px!important;font-size:12px!important;' +
+    'border:1px dashed #c9cfd8!important;border-radius:5px;background:#fbfcfd!important}' +
+    '.ss-q:focus{border-style:solid!important}' +
+    '.ss-q.ss-yok{border-color:var(--bad,#b42318)!important;background:var(--bad-soft,#fdecea)!important}';
+  document.head.appendChild(css);
+
+  const TR = { 'ç': 'c', 'ğ': 'g', 'ı': 'i', 'i̇': 'i', 'ö': 'o', 'ş': 's', 'ü': 'u', 'â': 'a', 'î': 'i', 'û': 'u' };
+  function sade(s) {
+    return String(s || '').toLocaleLowerCase('tr').replace(/i̇|[çğıöşüâîû]/g, h => TR[h] || h);
+  }
+
+  function suz(sel, q) {
+    const kel = sade(q).split(/\s+/).filter(Boolean);
+    let ilk = null, adet = 0;
+    for (const o of sel.options) {
+      const uy = !kel.length || kel.every(k => sade(o.textContent).includes(k));
+      // boş değerli "seçin" satırı arama varken gizlenir
+      const goster = uy && !(kel.length && o.value === '');
+      o.hidden = !goster;
+      if (goster && !o.disabled) { adet++; if (!ilk) ilk = o; }
+    }
+    for (const g of sel.querySelectorAll('optgroup')) {
+      g.hidden = ![...g.children].some(o => !o.hidden);
+    }
+    return { ilk, adet };
+  }
+
+  function sec(sel, o) {
+    if (!o || sel.value === o.value) return;
+    sel.value = o.value;
+    sel.dispatchEvent(new Event('input', { bubbles: true }));
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
+  function temizle(sel, q) {
+    q.value = '';
+    q.classList.remove('ss-yok');
+    suz(sel, '');
+  }
+
+  function bagla(sel) {
+    sel.dataset.ss = '1';
+    const q = document.createElement('input');
+    q.type = 'search';
+    q.className = 'ss-q';
+    q.placeholder = '🔍 yazarak ara…';
+    q.autocomplete = 'off';
+    q.setAttribute('aria-label', 'Listede ara');
+    if (sel.style.width) q.style.width = sel.style.width;
+    q.disabled = sel.disabled;
+    q._ssSel = sel;
+    sel.parentNode.insertBefore(q, sel);
+
+    q.addEventListener('input', () => {
+      const { ilk, adet } = suz(sel, q.value);
+      q.classList.toggle('ss-yok', !!q.value.trim() && adet === 0);
+      q.title = q.value.trim() ? adet + ' eşleşme' : '';
+      if (adet === 1) sec(sel, ilk);
+    });
+    q.addEventListener('keydown', e => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const { ilk } = suz(sel, q.value);
+        sec(sel, ilk);
+        sel.focus();
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        sel.focus();
+        try { sel.showPicker && sel.showPicker(); } catch (_) { /* eski tarayıcı */ }
+      } else if (e.key === 'Escape') {
+        temizle(sel, q);
+      }
+    });
+    // listeden fareyle seçilince arama temizlenir; seçilen değer görünür kalır
+    sel.addEventListener('change', () => { if (document.activeElement !== q) temizle(sel, q); });
+  }
+
+  function tara() {
+    // yeri değişmiş ya da sahipsiz kalmış arama kutularını kaldır
+    for (const q of document.querySelectorAll('input.ss-q')) {
+      const s = q._ssSel;
+      if (!s || !s.isConnected || q.nextElementSibling !== s) { q.remove(); if (s) delete s.dataset.ss; continue; }
+      q.disabled = s.disabled;
+      q.style.display = gerekli(s) ? '' : 'none';
+    }
+    for (const sel of document.querySelectorAll('select:not([data-ss]):not([data-nosearch]):not([multiple])')) {
+      if (gerekli(sel) && sel.parentNode) bagla(sel);
+    }
+  }
+
+  let bekle = null;
+  const izle = new MutationObserver(() => {
+    if (bekle) return;
+    bekle = setTimeout(() => { bekle = null; tara(); }, 120);
+  });
+  izle.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] });
+  tara();
+})();
+</script>
 </body>
 </html>
