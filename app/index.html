@@ -190,6 +190,7 @@
       <button data-page="onhand">Anlık stok</button>
       <button data-page="stockledger">Stok mizanı</button>
       <button data-page="counts">Ay sonu sayımı</button>
+      <button data-page="countdiff">Sayım farkları</button>
       <button data-page="consumption">Tüketim raporu</button>
       <button data-page="costreport">Cost raporu</button>
       <button data-page="prices">Alış fiyatları</button>
@@ -603,8 +604,8 @@
         <input type="search" id="crSearch" placeholder="Kalem ara…">
         <label class="chk"><input type="checkbox" id="crDiffOnly"> Yalnız farkı olanlar</label>
         <div class="spacer"></div>
-        <button class="btn" id="crXls">Excel'e aktar</button>
-        <button class="btn" id="crPrint">Yazdır</button>
+        <button class="btn" id="tkXls">Excel'e aktar</button>
+        <button class="btn" id="tkPrint">Yazdır</button>
       </div>
       <div id="crHead" class="muted"></div>
       <div class="kpis" id="crKpis" style="grid-template-columns:repeat(4,1fr)"></div>
@@ -613,9 +614,25 @@
           <th class="num">Satış</th><th class="num">Personel</th><th class="num">Açık büfe</th><th class="num">İkram</th><th class="num">Zayi</th><th class="num">Tadım/diğer</th>
           <th class="num">Olması gereken</th><th class="num">Sayılan</th><th class="num">Fark</th><th class="num">Fark ₺</th><th class="num">Fark %</th>
           <th class="num">Net tüketim</th><th class="num">Tüketim ₺</th><th class="num">Kapanış ₺</th></tr></thead>
-        <tbody id="crBody"></tbody><tfoot id="crFoot"></tfoot></table></div>
+        <tbody id="tkBody"></tbody><tfoot id="crFoot"></tfoot></table></div>
       <div class="note">Net tüketim = devir + alış ± transfer − kapanış (sayılan). Olması gereken = devir + alış ± transfer − kayıtlı çıkışlar. Fark = sayılan − olması gereken (eksi: eksik, artı: fazla). Değerler dönemin ağırlıklı ortalama maliyetiyle. Satıra tıklayınca hareketler açılır.</div>
     </div>
+    <!-- Sayım farkları (36G) -->
+    <div id="page-countdiff" class="hidden">
+      <div class="subtabs" id="cdTabs"><button data-t="list" class="active">Ay görünümü</button><button data-t="trend">Son 6 ay (kalem bazında)</button></div>
+      <div class="toolbar">
+        <label class="chk"><span id="cdMonthLbl">Ay</span> <input type="month" id="cdMonth" style="width:auto"></label>
+        <select id="cdWh" style="width:160px"></select>
+        <select id="cdStatus" style="width:200px"><option value="">Tüm durumlar</option><option value="counted">1. onay bekliyor</option><option value="approved">Giderleştirme bekliyor</option><option value="posted">Giderleştirildi</option></select>
+        <input type="search" id="cdSearch" placeholder="Kalem ara…" style="width:160px">
+        <div class="spacer"></div>
+        <button class="btn" id="cdfXls">Excel'e aktar</button><button class="btn" id="cdfPrint">Tutanak yazdır</button>
+      </div>
+      <div class="kpis" id="cdKpis" style="grid-template-columns:repeat(5,1fr)"></div>
+      <div class="tablewrap"><table class="cr"><thead id="cdHead"></thead><tbody id="cdBody"></tbody><tfoot id="cdFoot"></tfoot></table></div>
+      <div class="note" id="cdNote">Ay sonu sayımlarında çıkan farklar. Akış: sayım tamamlanır (stok değişmez) → 1. onay (kontrol) → 2. onay (giderleştir): farklar stoğa işlenir, ayın tüketimine girer, ay sonu fişinde 740.00.06 Sayım farkları hesabına yazılır (eksiklerden fazlalar düşülür). Satıra tıklayınca sayım açılır.</div>
+    </div>
+
     <!-- Stok mizanı ve hareketler -->
     <div id="page-stockledger" class="hidden">
       <div class="subtabs" id="slTabs"><button data-t="tb" class="active">Stok mizanı</button><button data-t="mv">Hareket listesi</button></div>
@@ -864,7 +881,7 @@ $('#periodSel').addEventListener('change', async e => { S.period = Number(e.targ
   if (!$('#page-counts').classList.contains('hidden')) loadCounts().catch(e => toast(e.message, true));
   if (!$('#page-consumption').classList.contains('hidden')) loadConsumption().catch(e => toast(e.message, true)); });
 
-const STOCK_PAGES = ['stock', 'recipes', 'transfers', 'issues', 'salesentry', 'onhand', 'stockledger', 'counts', 'consumption', 'costreport', 'prices'];
+const STOCK_PAGES = ['stock', 'recipes', 'transfers', 'issues', 'salesentry', 'onhand', 'stockledger', 'counts', 'countdiff', 'consumption', 'costreport', 'prices'];
 let lastStockPage = 'stock';
 $('#mainNav button[data-group=stock]').addEventListener('click', () => showPage(lastStockPage));
 document.querySelectorAll('nav button[data-page]').forEach(b => b.addEventListener('click', () => showPage(b.dataset.page)));
@@ -874,8 +891,8 @@ function showPage(page) {
   document.querySelectorAll('nav button').forEach(x => x.classList.remove('active')); b.classList.add('active');
   if (inStock) $('#mainNav button[data-group=stock]').classList.add('active');
   $('#subNav').classList.toggle('hidden', !inStock);
-  ['dashboard', 'stock', 'recipes', 'purchases', 'sales', 'zreports', 'payroll', 'finance', 'closing', 'transfers', 'issues', 'salesentry', 'onhand', 'journals', 'counts', 'consumption', 'costreport', 'stockledger', 'accounts', 'reports', 'prices'].forEach(p => $('#page-' + p).classList.toggle('hidden', p !== b.dataset.page));
-  const loaders = { dashboard: loadDashboard, purchases: loadPurchases, sales: loadSales, zreports: loadZReports, payroll: loadPayroll, finance: loadFinance, closing: loadClosing, transfers: () => loadDocs('transfer'), issues: () => loadDocs('cikis'), salesentry: loadSalesEntries, onhand: loadOnHand, journals: loadJournals, counts: loadCounts, consumption: loadConsumption, costreport: loadCostReport, stockledger: loadStockLedger, accounts: loadAccountsPage, reports: loadReports, prices: loadPrices };
+  ['dashboard', 'stock', 'recipes', 'purchases', 'sales', 'zreports', 'payroll', 'finance', 'closing', 'transfers', 'issues', 'salesentry', 'onhand', 'journals', 'counts', 'countdiff', 'consumption', 'costreport', 'stockledger', 'accounts', 'reports', 'prices'].forEach(p => $('#page-' + p).classList.toggle('hidden', p !== b.dataset.page));
+  const loaders = { dashboard: loadDashboard, purchases: loadPurchases, sales: loadSales, zreports: loadZReports, payroll: loadPayroll, finance: loadFinance, closing: loadClosing, transfers: () => loadDocs('transfer'), issues: () => loadDocs('cikis'), salesentry: loadSalesEntries, onhand: loadOnHand, journals: loadJournals, counts: loadCounts, countdiff: loadCountDiff, consumption: loadConsumption, costreport: loadCostReport, stockledger: loadStockLedger, accounts: loadAccountsPage, reports: loadReports, prices: loadPrices };
   if (loaders[b.dataset.page]) loaders[b.dataset.page]().catch(e => toast(e.message, true));
 }
 
@@ -3981,7 +3998,10 @@ $('#jSearch').addEventListener('change', () => loadJournals().catch(e => toast(e
 ['jFrom', 'jTo', 'jStatus'].forEach(i => $('#' + i).addEventListener('change', () => loadJournals().catch(e => toast(e.message, true))));
 
 /* ============ AY SONU SAYIMI ============ */
-const cntStatus = s => ({ draft: '<span class="tag warn">Sayılıyor</span>', counted: '<span class="tag warn">Sayıldı</span>', approved: '<span class="tag warn">Onaylı</span>', posted: '<span class="tag ok">İşlendi</span>', cancelled: '<span class="tag">İptal</span>' }[s] || esc(s));
+const cntStatus = s => ({ draft: '<span class="tag warn">Sayılıyor</span>', counted: '<span class="tag warn">1. onay bekliyor</span>', approved: '<span class="tag warn">Giderleştirme bekliyor</span>', posted: '<span class="tag ok">İşlendi</span>', cancelled: '<span class="tag">İptal</span>' }[s] || esc(s));
+const CNT_STATUS_TXT = { counted: '1. onay bekliyor', approved: 'Giderleştirme bekliyor', posted: 'Giderleştirildi' };
+const whoShort = e => esc((e || '').split('@')[0]);
+const whenShort = t => t ? new Date(t).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
 const periodLabel = () => { const p = S.ref.periods.find(x => x.id === S.period); return p ? p.label : ''; };
 async function loadCounts() {
   const [rows, chk] = await Promise.all([rpc('counts_list', { p_company_id: S.company.company_id, p_period_id: S.period }),
@@ -4035,12 +4055,14 @@ $('#newCntBtn').onclick = () => {
 async function countForm(id) {
   let c;
   try { c = await rpc('count_detail', { p_company_id: S.company.company_id, p_count_id: id }); } catch (e) { toast(e.message, true); return; }
-  const edit = c.status === 'draft';
+  const edit = c.status === 'draft', noteEdit = ['draft', 'counted', 'approved'].includes(c.status);
   const L = c.lines.map(l => ({ ...l, entries: (l.entered_details && l.entered_details.length) ? l.entered_details.map(e => ({ qty: Number(e.qty), unit: e.unit }))
     : (l.is_counted ? [{ qty: Number(l.counted_quantity), unit: l.base_unit }] : [{ qty: null, unit: l.base_unit }]), dirty: false }));
   const d = openDrawer(`
     <div class="drawer-head"><h2>Sayım ${esc(c.count_number)} — ${esc(c.warehouse_name)}</h2>${cntStatus(c.status)}<button class="btn" data-x>Kapat</button></div>
-    <div class="muted">${fmtDate(c.count_date)} · ${esc(c.description || '')}${c.counted_by ? ' · sayan ' + esc(c.counted_by) : ''}</div>
+    <div class="muted">${fmtDate(c.count_date)} · ${esc(c.description || '')}${c.counted_by ? ` · tamamlayan <b>${whoShort(c.counted_by)}</b> ${whenShort(c.counted_at)}` : ''}${c.approved_by ? ` · 1. onay <b>${whoShort(c.approved_by)}</b> ${whenShort(c.approved_at)}` : ''}${c.posted_by ? ` · ${c.approved_by ? 'giderleştiren' : 'işleyen'} <b>${whoShort(c.posted_by)}</b> ${whenShort(c.posted_at)}` : ''}</div>
+    ${c.status === 'counted' ? '<div class="note" style="margin-top:8px">Sayım tamamlandı; <b>stok henüz değişmedi</b>. Farkları kontrol edin, şüpheli kalemi "Yeniden aç" ile tekrar saydırın, farklı satırlara nedenini yazın ve <b>1. onayı</b> verin.</div>'
+      : c.status === 'approved' ? '<div class="note" style="margin-top:8px">Farklar kontrol edildi (1. onay). <b>Giderleştir (2. onay)</b> denince farklar stoğa işlenir ve ayın tüketimine girer; ay sonu fişinde 740.00.06 Sayım farkları hesabına yazılır.</div>' : ''}
     <div class="toolbar" style="margin-top:10px">
       <input type="search" id="cfSearch" placeholder="Kalem ara…">
       <label class="chk"><input type="checkbox" id="cfBlind"> Kör sayım (sistem miktarını gizle)</label>
@@ -4049,13 +4071,15 @@ async function countForm(id) {
       ${edit ? `<select id="cfAddItem" style="width:220px"><option value="">+ Listeye kalem ekle…</option>${S.items.filter(i => i.is_active && !c.lines.some(l => l.stock_item_id === i.id)).map(i => `<option value="${i.id}">${esc(i.item_name)}</option>`).join('')}</select>` : ''}
     </div>
     <div class="kpis" id="cfKpis" style="grid-template-columns:repeat(4,1fr)"></div>
-    <div class="tablewrap"><table class="lines"><thead><tr><th>Kalem</th><th class="num sys">Sistem</th><th>Sayılan (birden çok birim girilebilir)</th><th class="num">Toplam</th><th class="num sys">Fark</th><th class="num sys">Fark ₺</th><th>Not</th></tr></thead>
+    <div class="tablewrap"><table class="lines"><thead><tr><th>Kalem</th><th class="num sys">Sistem</th><th>Sayılan (birden çok birim girilebilir)</th><th class="num">Toplam</th><th class="num sys">Fark</th><th class="num sys">Fark ₺</th><th>Neden / not</th></tr></thead>
       <tbody id="cfBody"></tbody></table></div>
     <div class="footer-actions"><div class="msg" id="cfMsg"></div>
       <button class="btn" id="cfPrint">Yazdır</button>
       ${edit ? `<label class="chk"><input type="checkbox" id="cfZero"> Sayılmayanları sıfır kabul et</label>
         <button class="btn" id="cfSave">Kaydet</button><button class="btn primary" id="cfDone">Kaydet ve sayımı tamamla</button>` : ''}
-      ${['counted', 'approved'].includes(c.status) ? '<button class="btn" id="cfReopen">Yeniden aç</button>' : ''}
+      ${['counted', 'approved'].includes(c.status) ? '<button class="btn" id="cfReopen">Yeniden aç</button><button class="btn" id="cfNotes">Nedenleri kaydet</button>' : ''}
+      ${c.status === 'counted' ? '<button class="btn primary" id="cfApprove">1. onay — kontrol edildi</button>' : ''}
+      ${c.status === 'approved' ? (S.ref.can_approve ? '<button class="btn primary" id="cfPost">2. onay — giderleştir</button>' : '<span class="muted">Giderleştirme Yetkili onayı bekliyor</span>') : ''}
       ${c.status === 'posted' && S.ref.can_approve && monthOpen(c.count_date) ? '<button class="btn" id="cfUnpost" title="Fark hareketleri silinir, sayım düzenlemeye açılır">Geri al (düzenle)</button>' : ''}
       ${c.status === 'posted' && !monthOpen(c.count_date) ? '<button class="btn" id="cfCancel" title="Kapanmış ay: ters kayıtla iptal">İptal talebi aç</button>' : ''}</div>`);
   d.classList.add('wide');
@@ -4086,7 +4110,7 @@ async function countForm(id) {
         <td class="num sys ${diff < 0 ? 'neg' : diff > 0 ? 'pos' : ''}">${diff === null ? '' : nf(diff, 3)}</td>
         <td class="num sys ${diff < 0 ? 'neg' : diff > 0 ? 'pos' : ''}">${diff === null ? '' : costOf(l) !== null ? nf(diff * costOf(l))
           : (edit && diff > 0 ? `<div style="text-align:left"><span class="tag warn">maliyeti yok</span><input data-mc value="${plain(l.manual_cost)}" placeholder="${(item(l) || {}).last_cost ? 'son alış ' + nf(item(l).last_cost) : 'birim maliyet ₺'}" title="Bu kalemin dönemde devri/alışı yok. Fazla çıkan malın birim maliyetini (KDV hariç, ${esc(l.base_unit)} başına) yazın." style="width:110px;margin-top:3px;text-align:right"></div>` : '<span class="muted">maliyet yok</span>')}</td>
-        <td><input data-n value="${esc(l.notes || '')}" ${edit ? '' : 'disabled'} style="width:130px"></td></tr>`; });
+        <td><input data-n value="${esc(l.notes || '')}" ${noteEdit ? '' : 'disabled'} placeholder="${noteEdit && !edit && diff ? 'fire, kırılma, kaçak…' : ''}" style="width:150px"></td></tr>`; });
     d.querySelector('#cfBody').innerHTML = html || '<tr><td colspan="7" class="empty">Kalem yok</td></tr>';
     d.querySelectorAll('.sys').forEach(x => x.style.display = blind ? 'none' : '');
     d.querySelectorAll('#cfBody tr[data-i]').forEach(tr => { const l = L[Number(tr.dataset.i)];
@@ -4118,17 +4142,106 @@ async function countForm(id) {
     if (left && !zero) throw new Error(`${left} kalem sayılmadı. Sayın ya da "Sayılmayanları sıfır kabul et" kutusunu işaretleyin.`);
     const nc = L.filter(l => { const t = lineTotal(l); return t !== null && !isNaN(t) && t - Number(l.system_quantity) > 0 && costOf(l) === null; });
     if (nc.length) throw new Error(`Maliyeti olmayan fazla kalem: ${nc.map(l => l.item_name).join(', ')}. "Fark ₺" sütununa birim maliyeti yazın (ya da önce alış faturası / açılış stoğu girin).`);
-    if (!confirm('Sayım tamamlansın mı? Fark hareketleri stoklara işlenecek.')) return;
+    if (!confirm('Sayım tamamlansın mı? Stok henüz değişmez; farklar Sayım farkları raporuna düşer ve 1. onaya gider. (Hiç fark yoksa sayım doğrudan işlenir.)')) return;
     alert(await rpc('count_complete', { p_company_id: S.company.company_id, p_count_id: c.id, p_accept_uncounted_as_zero: zero })); loadCounts(); countForm(c.id); });
   on('#cfReopen', async () => { toast(await rpc('count_reopen', { p_company_id: S.company.company_id, p_count_id: c.id })); countForm(c.id); });
   on('#cfCancel', async () => { const r = prompt('İptal nedeni (zorunlu) — fark hareketleri ters kayda alınır:'); if (!r) return;
     toast(await rpc('cancel_request_create', { p_doc_type: 'stock_count', p_doc_id: c.id, p_reason: r })); });
   on('#cfPrint', async () => printCount(c, L, lineTotal, edit));
+  const saveNotes = async () => { const p = L.filter(l => l.dirty).map(l => ({ line_id: l.line_id, notes: l.notes || '' })); if (!p.length) return null;
+    const r = await rpc('count_line_notes', { p_company_id: S.company.company_id, p_count_id: c.id, p_notes: p }); L.forEach(l => l.dirty = false); return r; };
+  on('#cfNotes', async () => msg((await saveNotes()) || 'Değişiklik yok.'));
+  on('#cfApprove', async () => { await saveNotes();
+    if (!confirm('Farklar kontrol edildi mi? 1. onay verilsin mi? (Stok hâlâ değişmez; giderleştirme 2. onayla olur.)')) return;
+    alert(await rpc('count_approve', { p_company_id: S.company.company_id, p_count_id: c.id })); loadCounts().catch(() => {}); countForm(c.id); });
+  on('#cfPost', async () => { await saveNotes();
+    if (!confirm('Farklar stoğa işlenip giderleştirilsin mi? Bu ayın tüketimine girer; açık ayda "Geri al" ile geri alınabilir.')) return;
+    alert(await rpc('count_post', { p_company_id: S.company.company_id, p_count_id: c.id })); loadCounts().catch(() => {}); countForm(c.id); });
   on('#cfUnpost', async () => { if (!confirm('Sayım geri alınsın mı? Fark hareketleri silinir, sayım yeniden düzenlenebilir.')) return;
     toast(await rpc('count_unpost', { p_company_id: S.company.company_id, p_count_id: c.id, p_reason: 'Düzeltme için geri alındı' })); loadCounts().catch(() => {}); countForm(c.id); });
   const ai = d.querySelector('#cfAddItem'); if (ai) ai.onchange = async () => { if (!ai.value) return;
     try { if (L.some(l => l.dirty)) await save(); await rpc('count_add_item', { p_company_id: S.company.company_id, p_count_id: c.id, p_stock_item_id: Number(ai.value) }); countForm(c.id); } catch (e) { msg(e.message, true); } };
 }
+/* ============ SAYIM FARKLARI RAPORU (36G) ============ */
+const CD = { tab: 'list', data: null, months: [] };
+const cdYm = d => String(d).slice(0, 7);
+const cdMonthEnd = ym => { const [y, m] = ym.split('-').map(Number); return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10); };
+const cdShift = (ym, k) => { const [y, m] = ym.split('-').map(Number); const d = new Date(Date.UTC(y, m - 1 + k, 1)); return d.toISOString().slice(0, 7); };
+const cdLbl = ym => { const [y, m] = ym.split('-'); return `${m}.${y}`; };
+async function loadCountDiff() {
+  if (!$('#cdWh').options.length) $('#cdWh').innerHTML = '<option value="">Tüm depolar</option>' + S.ref.warehouses.map(w => `<option value="${w.id}">${esc(w.name)}</option>`).join('');
+  if (!$('#cdMonth').value) { const pl = periodLabel(); const m = /^(\d{1,2})\.(\d{4})$/.exec(pl || ''); $('#cdMonth').value = m ? `${m[2]}-${m[1].padStart(2, '0')}` : today().slice(0, 7); }
+  document.querySelectorAll('#cdTabs button').forEach(b => b.classList.toggle('active', b.dataset.t === CD.tab));
+  $('#cdMonthLbl').textContent = CD.tab === 'trend' ? 'Son ay' : 'Ay';
+  const ym = $('#cdMonth').value; if (!ym) return;
+  const first = CD.tab === 'trend' ? cdShift(ym, -5) : ym;
+  CD.months = []; for (let k = 0; ; k++) { const x = cdShift(first, k); CD.months.push(x); if (x === ym) break; }
+  CD.data = await rpc('count_differences', { p_company_id: S.company.company_id, p_from: first + '-01', p_to: cdMonthEnd(ym), p_warehouse_id: num($('#cdWh').value) || null });
+  renderCountDiff();
+}
+function cdRows() {
+  const q = $('#cdSearch').value.toLocaleLowerCase('tr'), st = $('#cdStatus').value;
+  return (CD.data ? CD.data.lines : []).filter(r => (!st || r.status === st) && (!q || (r.item_code + ' ' + r.item_name + ' ' + (r.notes || '')).toLocaleLowerCase('tr').includes(q)));
+}
+function renderCountDiff() {
+  const rows = cdRows(), H = $('#cdHead'), B = $('#cdBody'), F = $('#cdFoot');
+  const amt = r => Number(r.difference_amount) || 0;
+  const sh = rows.reduce((t, r) => t + Math.min(amt(r), 0), 0), su = rows.reduce((t, r) => t + Math.max(amt(r), 0), 0);
+  const cons = (CD.data ? CD.data.periods : []).filter(p => CD.months.includes(`${p.year}-${String(p.month).padStart(2, '0')}`)).reduce((t, p) => t + Number(p.consumption || 0), 0);
+  const pend = rows.filter(r => r.status !== 'posted').length;
+  $('#cdKpis').innerHTML = `<div class="kpi ${sh ? 'warn' : ''}"><span>Eksik</span><b class="neg">${tl(-sh)}</b></div><div class="kpi"><span>Fazla</span><b class="pos">${tl(su)}</b></div>
+    <div class="kpi"><span>Net fark (eksik − fazla)</span><b>${tl(-(sh + su))}</b></div>
+    <div class="kpi"><span>${CD.tab === 'trend' ? '6 ay' : 'Ay'} tüketimi</span><b>${tl(cons)}</b></div>
+    <div class="kpi ${pend ? 'warn' : ''}"><span>${pend ? 'Onay bekleyen satır' : 'Net farkın tüketime oranı'}</span><b>${pend ? pend : cons ? nf(-(sh + su) / cons * 100, 1) + ' %' : '–'}</b></div>`;
+  if (CD.tab === 'trend') {
+    const key = r => r.warehouse_id + ':' + r.stock_item_id, G = new Map();
+    rows.forEach(r => { const k = key(r); if (!G.has(k)) G.set(k, { r, m: {}, tot: 0, neg: 0 }); const g = G.get(k), ym = cdYm(r.count_date);
+      g.m[ym] = (g.m[ym] || 0) + amt(r); g.tot += amt(r); });
+    const list = [...G.values()].map(g => ({ ...g, neg: CD.months.filter(m => (g.m[m] || 0) < 0).length })).sort((a, b) => a.tot - b.tot);
+    H.innerHTML = `<tr><th>Depo</th><th>Kalem</th>${CD.months.map(m => `<th class="num">${cdLbl(m)}</th>`).join('')}<th class="num">Toplam ₺</th><th>Eksik çıkan ay</th></tr>`;
+    B.innerHTML = list.length ? list.map(g => `<tr><td>${esc(g.r.warehouse_name)}</td><td><b>${esc(g.r.item_name)}</b> <span class="muted">${esc(g.r.item_code)}</span></td>
+      ${CD.months.map(m => { const v = g.m[m]; return `<td class="num ${v < 0 ? 'neg' : v > 0 ? 'pos' : ''}">${v ? nf(v) : ''}</td>`; }).join('')}
+      <td class="num ${g.tot < 0 ? 'neg' : 'pos'}"><b>${nf(g.tot)}</b></td><td>${g.neg >= 3 ? `<span class="tag bad">${g.neg} ay — tekrarlıyor</span>` : g.neg ? g.neg + ' ay' : ''}</td></tr>`).join('')
+      : `<tr><td colspan="${CD.months.length + 4}" class="empty">Bu aralıkta sayım farkı yok</td></tr>`;
+    F.innerHTML = list.length ? `<tr><th colspan="2">Toplam</th>${CD.months.map(m => { const v = list.reduce((t, g) => t + (g.m[m] || 0), 0); return `<th class="num">${v ? nf(v) : ''}</th>`; }).join('')}<th class="num">${nf(sh + su)}</th><th></th></tr>` : '';
+    return;
+  }
+  H.innerHTML = '<tr><th>Depo / sayım</th><th>Kalem</th><th class="num">Olması gereken</th><th class="num">Sayılan</th><th class="num">Fark</th><th class="num">Birim maliyet</th><th class="num">Fark ₺</th><th>Neden</th><th>Durum</th></tr>';
+  const sorted = [...rows].sort((a, b) => a.warehouse_name.localeCompare(b.warehouse_name, 'tr') || amt(a) - amt(b));
+  B.innerHTML = sorted.length ? sorted.map(r => `<tr class="click" data-cid="${r.count_id}"><td>${esc(r.warehouse_name)}<div class="muted" style="font-size:12px">${esc(r.count_number)} · ${fmtDate(r.count_date)}</div></td>
+    <td><b>${esc(r.item_name)}</b><div class="muted" style="font-size:12px">${esc(r.item_code)} · ${esc(r.category_name || '')}</div></td>
+    <td class="num">${nf(r.system_quantity, 3)} ${esc(r.base_unit)}</td><td class="num">${nf(r.counted_quantity, 3)}</td>
+    <td class="num ${Number(r.difference_quantity) < 0 ? 'neg' : 'pos'}">${nf(r.difference_quantity, 3)}</td><td class="num">${r.unit_cost === null ? '–' : nf(r.unit_cost)}</td>
+    <td class="num ${amt(r) < 0 ? 'neg' : 'pos'}"><b>${nf(amt(r))}</b></td><td>${esc(r.notes || '')}</td>
+    <td title="${esc(['tamamlayan ' + (r.counted_by || '').split('@')[0] + ' ' + whenShort(r.counted_at), r.approved_by ? '1. onay ' + r.approved_by.split('@')[0] + ' ' + whenShort(r.approved_at) : '', r.posted_by && r.status === 'posted' ? 'giderleştiren ' + r.posted_by.split('@')[0] + ' ' + whenShort(r.posted_at) : ''].filter(Boolean).join(' · '))}">${cntStatus(r.status)}</td></tr>`).join('')
+    : '<tr><td colspan="9" class="empty">Bu ayda sayım farkı yok</td></tr>';
+  F.innerHTML = sorted.length ? `<tr><th colspan="6">Eksik ${tl(-sh)} · Fazla ${tl(su)}</th><th class="num">${nf(sh + su)}</th><th colspan="2">net (eksi: eksik)</th></tr>` : '';
+  B.querySelectorAll('tr[data-cid]').forEach(tr => tr.onclick = () => countForm(Number(tr.dataset.cid)));
+}
+document.querySelectorAll('#cdTabs button').forEach(b => b.onclick = () => { CD.tab = b.dataset.t; loadCountDiff().catch(e => toast(e.message, true)); });
+['cdMonth', 'cdWh'].forEach(id => $('#' + id).addEventListener('change', () => loadCountDiff().catch(e => toast(e.message, true))));
+['cdStatus', 'cdSearch'].forEach(id => $('#' + id).addEventListener('input', () => CD.data && renderCountDiff()));
+$('#cdfXls').onclick = () => { const rows = cdRows(), wh = $('#cdWh').selectedOptions[0].textContent, ym = $('#cdMonth').value;
+  const per = CD.tab === 'trend' ? `${cdLbl(CD.months[0])}–${cdLbl(ym)}` : cdLbl(ym);
+  exportXlsx(`Sayim farklari ${per.replace(/\./g, '-')}`, `${S.ref.company.name} — Sayım farkları ${per} · ${wh}`, 'Sayım farkları', rows.map(r => ({
+    Ay: cdLbl(cdYm(r.count_date)), Depo: r.warehouse_name, 'Sayım no': r.count_number, 'Sayım tarihi': fmtDate(r.count_date), Kod: r.item_code, Kalem: r.item_name, Kategori: r.category_name || '', Birim: r.base_unit,
+    'Olması gereken': Number(r.system_quantity), Sayılan: Number(r.counted_quantity), Fark: Number(r.difference_quantity), 'Birim maliyet': r.unit_cost === null ? null : Number(r.unit_cost),
+    'Fark TL': Number(r.difference_amount), Neden: r.notes || '', Durum: CNT_STATUS_TXT[r.status] || r.status,
+    Tamamlayan: (r.counted_by || '').split('@')[0], '1. onay': (r.approved_by || '').split('@')[0], Giderleştiren: r.status === 'posted' ? (r.posted_by || '').split('@')[0] : '' }))).catch(e => toast(e.message, true)); };
+$('#cdfPrint').onclick = () => { const rows = [...cdRows()].sort((a, b) => a.warehouse_name.localeCompare(b.warehouse_name, 'tr') || a.difference_amount - b.difference_amount);
+  const ym = $('#cdMonth').value, per = CD.tab === 'trend' ? `${cdLbl(CD.months[0])}–${cdLbl(ym)}` : cdLbl(ym), wh = $('#cdWh').selectedOptions[0].textContent;
+  const sh = rows.reduce((t, r) => t + Math.min(Number(r.difference_amount), 0), 0), su = rows.reduce((t, r) => t + Math.max(Number(r.difference_amount), 0), 0);
+  const counts = [...new Map(rows.map(r => [r.count_id, r])).values()];
+  const body = '<style>@page{size:A4 landscape;margin:10mm} th,td{font-size:9.5px;padding:3px 4px}</style>' + printHead('Sayım Farkı Tutanağı', S.ref.company.name, `${per} · ${wh}`, today()) +
+    `<table><thead><tr><th>Depo</th><th>Kalem</th><th class="num">Olması gereken</th><th class="num">Sayılan</th><th class="num">Fark</th><th class="num">Birim maliyet</th><th class="num">Fark ₺</th><th>Neden</th><th>Durum</th></tr></thead><tbody>` +
+    rows.map(r => `<tr><td>${esc(r.warehouse_name)}</td><td>${esc(r.item_name)} (${esc(r.item_code)})</td><td class="num">${nf(r.system_quantity, 3)} ${esc(r.base_unit)}</td><td class="num">${nf(r.counted_quantity, 3)}</td>
+      <td class="num">${nf(r.difference_quantity, 3)}</td><td class="num">${r.unit_cost === null ? '–' : nf(r.unit_cost)}</td><td class="num">${nf(r.difference_amount)}</td><td>${esc(r.notes || '')}</td><td>${esc(CNT_STATUS_TXT[r.status] || r.status)}</td></tr>`).join('') +
+    `</tbody><tfoot><tr><th colspan="6">Eksik ${tl(-sh)} · Fazla ${tl(su)} · Net (eksik − fazla) ${tl(-(sh + su))}</th><th class="num">${nf(sh + su)}</th><th colspan="2"></th></tr></tfoot></table>` +
+    `<table style="margin-top:10px"><thead><tr><th>Sayım</th><th>Depo</th><th>Tamamlayan</th><th>1. onay (kontrol)</th><th>2. onay (giderleştiren)</th></tr></thead><tbody>` +
+    counts.map(r => `<tr><td>${esc(r.count_number)} · ${fmtDate(r.count_date)}</td><td>${esc(r.warehouse_name)}</td><td>${whoShort(r.counted_by)} ${whenShort(r.counted_at)}</td><td>${whoShort(r.approved_by)} ${whenShort(r.approved_at)}</td><td>${r.status === 'posted' ? whoShort(r.posted_by) + ' ' + whenShort(r.posted_at) : '<i>bekliyor</i>'}</td></tr>`).join('') +
+    '</tbody></table>' + signBlock(['Sayımı yapan', '1. onay (kontrol eden)', '2. onay (giderleştiren)']);
+  printDoc('Sayım farkı tutanağı', body); };
+
 function printCount(c, L, lineTotal, edit) {
   const body = printHead('Ay Sonu Sayım Tutanağı', c.company_name, c.count_number, c.count_date) +
     `<div class="meta"><div><span>Depo</span>${esc(c.warehouse_name)}</div><div><span>Durum</span>${c.status === 'posted' ? 'İşlendi' : 'Sayım sürüyor'}</div><div><span>Sayan</span>${esc(c.counted_by || '')}</div></div>
@@ -4200,9 +4313,9 @@ function renderConsumption() {
       <td class="num ${dc}">${Number(r.diff_qty) ? nf(r.diff_qty, 3) : '–'}</td><td class="num ${dc}">${Number(r.diff_value) ? nf(r.diff_value) : '–'}</td>
       <td class="num ${Number(r.variance_percent) >= 5 ? 'neg' : ''}">${r.variance_percent === null || !Number(r.diff_qty) ? '–' : pct(r.variance_percent)}</td>
       <td class="num">${nf(r.net_consumption_qty, 3)}</td><td class="num"><b>${nf(r.net_consumption_value)}</b></td><td class="num">${nf(r.closing_value)}</td></tr>`; });
-  $('#crBody').innerHTML = html || '<tr><td colspan="20" class="empty">Bu dönemde hareket yok</td></tr>';
+  $('#tkBody').innerHTML = html || '<tr><td colspan="20" class="empty">Bu dönemde hareket yok</td></tr>';
   $('#crFoot').innerHTML = rows.length ? `<tr><td colspan="15"><b>Toplam (${rows.length} kalem)</b></td><td class="num"><b>${nf(sum('diff_value'))}</b></td><td></td><td></td><td class="num"><b>${nf(cons)}</b></td><td class="num"><b>${nf(closing)}</b></td></tr>` : '';
-  $('#crBody').querySelectorAll('tr[data-id]').forEach(tr => tr.onclick = () => itemMovements(Number(tr.dataset.id)));
+  $('#tkBody').querySelectorAll('tr[data-id]').forEach(tr => tr.onclick = () => itemMovements(Number(tr.dataset.id)));
 }
 async function itemMovements(itemId) {
   const r = CR.rows.find(x => x.stock_item_id === itemId);
@@ -4222,7 +4335,7 @@ async function itemMovements(itemId) {
 ['crWh'].forEach(i => $('#' + i).addEventListener('change', () => loadConsumption().catch(e => toast(e.message, true))));
 ['crCat', 'crSearch', 'crDiffOnly'].forEach(i => $('#' + i).addEventListener('input', renderConsumption));
 function loadScript(src) { return new Promise((ok, bad) => { if ([...document.scripts].some(s => s.src === src)) return ok(); const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => bad(new Error('Excel kütüphanesi yüklenemedi (internet bağlantısı gerekli).')); document.head.appendChild(s); }); }
-$('#crXls').onclick = async () => {
+$('#tkXls').onclick = async () => {
   try {
     await loadScript('lib/xlsx.full.min.js').catch(() => loadScript('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'));
     const rows = crFiltered(), h = CR.head;
@@ -4239,7 +4352,7 @@ $('#crXls').onclick = async () => {
     XLSX.writeFile(wb, `Tuketim raporu ${h.label.replace('.', '-')}.xlsx`);
   } catch (e) { toast(e.message, true); }
 };
-$('#crPrint').onclick = () => {
+$('#tkPrint').onclick = () => {
   const rows = crFiltered(), h = CR.head; if (!h) return;
   const body = `<style>@page{size:A4 landscape;margin:10mm} th,td{font-size:9.5px;padding:3px 4px}</style>` + printHead('Aylık Tüketim ve Fark Raporu', h.company_name, h.label + (CR.wh ? ' · ' + S.ref.warehouses.find(w => w.id === CR.wh).name : ''), h.end_date) +
     document.querySelector('#crKpis').innerText.split('\n').reduce((acc, t, i, arr) => i % 2 ? acc + `<div><span>${esc(arr[i - 1])}</span>${esc(t)}</div>` : acc, '<div class="meta" style="grid-template-columns:repeat(4,1fr)">') + '</div>' +
