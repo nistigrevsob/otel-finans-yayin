@@ -877,7 +877,18 @@ async function start() {
     showPage('dashboard');
   } catch (err) { toast(err.message, true); $('#login').classList.remove('hidden'); }
 }
-$('#periodSel').addEventListener('change', async e => { S.period = Number(e.target.value); await Promise.all([loadStock(), loadRecipes()]); if (!$('#page-onhand').classList.contains('hidden')) loadOnHand();
+// Dönem seçilince liste ekranlarının tarih aralığı o aya geçer (açılışta bugünün ayı gelir)
+const LIST_DATES = { from: ['purFrom', 'trfFrom', 'cikFrom', 'seFrom', 'jFrom', 'salFrom', 'zFrom', 'fnFrom'], to: ['purTo', 'trfTo', 'cikTo', 'seTo', 'jTo', 'salTo', 'zTo', 'fnTo'],
+  pages: ['purchases', 'sales', 'zreports', 'journals', 'finance', 'transfers', 'issues', 'salesentry'] };
+function datesToPeriod() {
+  const pp = S.ref.periods.find(x => x.id === S.period); if (!pp || !pp.year || !pp.month) return;
+  const f = `${pp.year}-${String(pp.month).padStart(2, '0')}-01`, t = new Date(Date.UTC(pp.year, pp.month, 0)).toISOString().slice(0, 10);
+  LIST_DATES.from.forEach(i => { const el = $('#' + i); if (el) el.value = f; }); LIST_DATES.to.forEach(i => { const el = $('#' + i); if (el) el.value = t; });
+  if ($('#cdMonth')) $('#cdMonth').value = f.slice(0, 7);
+  const act = document.querySelector('nav button.active[data-page]'); if (act && LIST_DATES.pages.includes(act.dataset.page)) showPage(act.dataset.page);
+}
+$('#periodSel').addEventListener('change', async e => { S.period = Number(e.target.value); datesToPeriod(); await Promise.all([loadStock(), loadRecipes()]); if (!$('#page-onhand').classList.contains('hidden')) loadOnHand();
+  if (!$('#page-countdiff').classList.contains('hidden')) loadCountDiff().catch(e => toast(e.message, true));
   if (!$('#page-counts').classList.contains('hidden')) loadCounts().catch(e => toast(e.message, true));
   if (!$('#page-consumption').classList.contains('hidden')) loadConsumption().catch(e => toast(e.message, true)); });
 
@@ -1659,7 +1670,7 @@ async function salesForm(id, kind) {
     : { description: 'Yiyecek', quantity: 1, unit_price: null, discount_percent: 0, vat_rate: 10, accommodation_tax_rate: 0, account_id: (accByCode('600.00.02') || {}).id || null };
   const lines = inv ? inv.lines.map(l => ({ description: l.description, quantity: Number(l.quantity), unit_price: Number(l.unit_price), discount_percent: Number(l.discount_percent),
       vat_rate: Number(l.vat_rate), accommodation_tax_rate: Number(l.accommodation_tax_rate), account_id: l.account_id })) : [defLine(kind)];
-  let gross = !inv;   // yeni faturada fiyat KDV dahil girilir (otel fiyatları genelde KDV dahil)
+  let gross = true;   // fiyat her zaman KDV dahil gösterilir/girilir (otel fiyatları ve faturaları KDV dahil); istisna için kutu kaldırılır
   const bireysel = CUSTOMERS.find(c => /bireysel|perakende/i.test(c.legal_name) && c.receivable_account);
   const head = inv ? { partner_id: inv.partner_id, number: inv.invoice_number, date: inv.invoice_date, due: inv.due_date, desc: inv.description || '' }
                    : { partner_id: bireysel ? bireysel.id : null, number: '', date: today(), due: '', desc: '' };
