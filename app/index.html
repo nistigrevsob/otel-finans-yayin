@@ -3000,7 +3000,18 @@ document.querySelectorAll('[data-fntab]').forEach(b => b.onclick = () => { FN_TA
 $('#fnBalSearch').addEventListener('input', () => fnDrawBalances());
 const fnRange = () => ({ p_from: $('#fnFrom').value || null, p_to: $('#fnTo').value || null });
 const fnCancelBtn = (type, id) => `<button class="btn small link" data-cr="${type}:${id}">iptal talebi</button>`;
+// açık ay mı? (dönem listesinde kapalı görünmüyorsa açık sayılır; kesin kontrol veritabanında)
+const monthOpen = d => { if (!d) return true; const [y, m] = String(d).slice(0, 10).split('-');
+  const p = (S.ref.periods || []).find(x => x.label === `${m}.${y}` || x.label === `${Number(m)}.${y}`); return !p || p.status === 'open'; };
+// 36E: açık ayda hareket fişiyle birlikte silinir (doğrusu yeniden girilir); kapanmış ayda iptal talebi (ters kayıt)
+const fnRowAct = (type, id, date) => S.ref.can_approve && monthOpen(date)
+  ? `<button class="btn small link" data-mdel="${type}:${id}" title="Hareket ve muhasebe fişi silinir; doğrusunu yeniden girin">sil</button>` : fnCancelBtn(type, id);
 function fnBindCancel(host) {
+  host.querySelectorAll('[data-mdel]').forEach(b => b.onclick = async ev => { ev.stopPropagation();
+    const [t, id] = b.dataset.mdel.split(':');
+    const r = prompt('Hareket ve muhasebe fişi silinecek (bağlı, işlem görmemiş çek/senet de silinir). Doğrusunu yeniden girersiniz.\n\nSilme nedeni (zorunlu):'); if (!r) return;
+    try { toast(await rpc(t === 'partner_transaction' ? 'partner_transaction_delete' : 'treasury_movement_delete', { p_company_id: S.company.company_id, p_id: num(id), p_reason: r })); loadFinance(); }
+    catch (e) { toast(e.message, true); } });
   host.querySelectorAll('[data-cr]').forEach(b => b.onclick = async ev => { ev.stopPropagation();
     const [t, id] = b.dataset.cr.split(':'); const r = prompt('İptal nedeni (zorunlu). Onaylanınca ters kayıt alınır:'); if (!r) return;
     try { toast(await rpc('cancel_request_create', { p_doc_type: t, p_doc_id: num(id), p_reason: r })); loadFinance(); } catch (e) { toast(e.message, true); } });
@@ -3018,7 +3029,7 @@ async function loadFinance() {
     $('#fnTmBody').innerHTML = FN_MOVES.length ? FN_MOVES.map(m => `<tr class="${m.status === 'cancelled' ? 'inactive' : ''}"><td>${fmtDate(m.movement_date)}</td><td>${esc(TMTYPE[m.movement_type] || m.movement_type)}</td>
       <td>${esc(m.from_name || '')}</td><td>${esc(m.to_name || '')}</td><td>${esc(m.counter_account || '')}</td><td class="num">${tl(m.amount)}</td><td class="num">${Number(m.fee_amount) ? tl(m.fee_amount) : ''}</td>
       <td>${esc([m.document_number, m.description].filter(Boolean).join(' · '))}</td><td>${esc(m.entry_number || '')}</td>
-      <td>${m.status === 'cancelled' ? '<span class="tag">İptal</span>' : m.status === 'posted' ? fnCancelBtn('treasury_movement', m.id) : ''}</td></tr>`).join('')
+      <td>${m.status === 'cancelled' ? '<span class="tag">İptal</span>' : m.status === 'posted' ? fnRowAct('treasury_movement', m.id, m.movement_date) : ''}</td></tr>`).join('')
       : '<tr><td colspan="10" class="empty">Bu tarih aralığında hareket yok</td></tr>';
     fnBindCancel($('#fnTmBody'));
   } else if (FN_TAB === 'partner') {
@@ -3027,7 +3038,7 @@ async function loadFinance() {
       <td>${t.transaction_type === 'payment' ? '<span class="tag warn">Ödeme</span>' : '<span class="tag ok">Tahsilat</span>'}</td>
       <td>${esc(t.partner_name)} <span class="muted">${esc(t.partner_code)}</span></td><td>${esc(t.treasury_name || '')}</td><td class="num">${tl(t.amount)}</td>
       <td>${esc(t.document_number || '')}</td><td>${t.due_date ? fmtDate(t.due_date) : ''}</td><td>${esc(t.description || '')}</td><td>${esc(t.entry_number || '')}</td>
-      <td>${t.status === 'cancelled' ? '<span class="tag">İptal</span>' : t.status === 'posted' ? fnCancelBtn('partner_transaction', t.id) : ''}</td></tr>`).join('')
+      <td>${t.status === 'cancelled' ? '<span class="tag">İptal</span>' : t.status === 'posted' ? fnRowAct('partner_transaction', t.id, t.transaction_date) : ''}</td></tr>`).join('')
       : '<tr><td colspan="10" class="empty">Bu tarih aralığında ödeme / tahsilat yok</td></tr>';
     fnBindCancel($('#fnPtBody'));
   } else if (FN_TAB === 'personnel') {
@@ -3040,7 +3051,7 @@ async function loadFinance() {
     $('#fnPpBody').innerHTML = pr.length ? pr.map(m => `<tr class="${m.status === 'cancelled' ? 'inactive' : ''}"><td>${fmtDate(m.movement_date)}</td>
       <td>${esc(PERS[accIds[m.counter_account.split(' ')[0]]] || '')}</td><td>${esc(m.from_name || '')}</td><td class="num">${tl(m.amount)}</td>
       <td>${esc([m.document_number, m.description].filter(Boolean).join(' · '))}</td><td>${esc(m.entry_number || '')}</td>
-      <td>${m.status === 'cancelled' ? '<span class="tag">İptal</span>' : fnCancelBtn('treasury_movement', m.id)}</td></tr>`).join('')
+      <td>${m.status === 'cancelled' ? '<span class="tag">İptal</span>' : fnRowAct('treasury_movement', m.id, m.movement_date)}</td></tr>`).join('')
       : '<tr><td colspan="7" class="empty">Bu tarih aralığında personel ödemesi yok</td></tr>';
     fnBindCancel($('#fnPpBody'));
     FN_PERS = pb;
@@ -3848,15 +3859,17 @@ async function journalView(id) {
       <button class="btn" id="jCopy" title="Bu fişin satırlarıyla yeni bir taslak açar">Kopyala</button>
       ${draft && j.is_manual ? '<button class="btn" id="jDel">Sil</button><button class="btn" id="jEdit">Düzenle</button>' : ''}
       ${draft && j.source_type === 'opening' && j.can_post ? '<button class="btn" id="jEdit" title="Açılış fişine satır ekleyin / değiştirin (Yetkili)">Düzenle</button>' : ''}
+      ${posted && ['partner_transaction', 'treasury_movement'].includes(j.source_type) && !j.month_closed && j.can_reverse ? '<button class="btn" id="jUnSrc" title="Kasa/banka veya cari hareketi ile bu fiş birlikte silinir; doğrusunu Kasa & Banka ekranından yeniden girin">Fişi ve hareketi sil</button>' : ''}
       ${posted && ['invoice', 'z_report', 'payroll', 'vat_close'].includes(j.source_type) && !j.month_closed && j.can_reverse ? '<button class="btn" id="jUnSrc" title="Fiş silinir, kaynak belge taslağa döner ve düzeltme ekranı açılır; yeniden kaydedince fiş yeniden kesilir">Fişi sil, belgeyi düzeltmeye aç</button>' : ''}
-      ${posted && !j.is_manual && j.source_type !== 'journal_reversal' && j.source_type !== 'vat_close' ? '<button class="btn" id="jFixDoc" title="Bu fişin satırlarını ters çevirip yeni bir düzeltme fişi taslağı açar; doğru satırları ekleyip kesinleştirin">Düzeltme fişi aç</button>' : ''}
-      ${posted && !j.month_closed ? '<button class="btn" id="jSupp" title="Bu fişe bağlı, aynı tarihli boş bir ek fiş açar (maliyet ilavesi, hesap aktarımı, yuvarlama…). Ana fiş değişmez.">Ek fiş aç</button>' : ''}
+      ${posted && !j.is_manual && !['journal_reversal', 'vat_close', 'partner_transaction', 'treasury_movement'].includes(j.source_type) ? '<button class="btn" id="jFixDoc" title="Bu fişin satırlarını ters çevirip yeni bir düzeltme fişi taslağı açar; doğru satırları ekleyip kesinleştirin">Düzeltme fişi aç</button>' : ''}
+      ${posted && !j.month_closed && !['partner_transaction', 'treasury_movement'].includes(j.source_type) ? '<button class="btn" id="jSupp" title="Bu fişe bağlı, aynı tarihli boş bir ek fiş açar (maliyet ilavesi, hesap aktarımı, yuvarlama…). Ana fiş değişmez.">Ek fiş aç</button>' : ''}
       ${posted && (j.is_manual || j.source_type === 'journal_reversal') && !j.month_closed && j.can_reverse ? '<button class="btn" id="jDel">Sil</button>' : ''}
       ${posted && j.is_manual && !j.reversed_by && !j.month_closed && j.can_reverse ? '<button class="btn" id="jUnpost" title="Aynı numarayla taslağa döner; düzeltip yeniden kesinleştirin">Taslağa al (düzenle)</button>' : ''}
       ${posted && j.is_manual && !j.reversed_by && j.month_closed && j.can_reverse ? '<button class="btn" id="jRev">Ters kayıt</button><button class="btn" id="jFix" title="Ters kaydı alır ve doğrusunu girmeniz için kopyasını açar">Düzelt</button>' : ''}
       ${draft && j.can_post ? '<button class="btn primary" id="jPost">Kesinleştir</button>' : ''}
       <button class="btn ${draft && j.can_post ? '' : 'primary'}" id="jPrint">Yazdır</button></div>
-    ${posted && !j.is_manual && j.source_type !== 'journal_reversal' ? '<div class="note">Bu fiş kaynak belgeden otomatik oluştu, kendisi değiştirilemez. Belge tamamen yanlışsa kaynak belgeden (fatura, sayım…) iptal talebi açın. Yalnız muhasebe tarafında küçük düzeltme (hesap değişikliği, maliyet aktarımı) gerekiyorsa "Düzeltme fişi aç" deyin: satırlar ters çevrilmiş yeni bir taslak açılır, gereksiz satırları silip doğrularını ekleyerek kesinleştirin.</div>' : ''}
+    ${posted && ['partner_transaction', 'treasury_movement'].includes(j.source_type) ? '<div class="note">Bu fiş Kasa & Banka hareketinden (ödeme, tahsilat, para giriş/çıkışı, virman, personel ödemesi) otomatik oluştu. Hatalıysa "Fişi ve hareketi sil" deyin ve doğrusunu Kasa & Banka ekranından yeniden girin; düzeltme fişi kullanılmaz (Kasa & Banka ile muhasebe ayrışır).</div>' : ''}
+    ${posted && !j.is_manual && !['journal_reversal', 'partner_transaction', 'treasury_movement'].includes(j.source_type) ? '<div class="note">Bu fiş kaynak belgeden otomatik oluştu, kendisi değiştirilemez. Belge tamamen yanlışsa kaynak belgeden (fatura, sayım…) iptal talebi açın. Yalnız muhasebe tarafında küçük düzeltme (hesap değişikliği, maliyet aktarımı) gerekiyorsa "Düzeltme fişi aç" deyin: satırlar ters çevrilmiş yeni bir taslak açılır, gereksiz satırları silip doğrularını ekleyerek kesinleştirin.</div>' : ''}
     ${draft && j.source_type === 'opening' ? '<div class="note">Açılış fişi: stok ve cari açılışları ile mizan yapıştırılınca kendiliğinden dolar. Yetkili "Düzenle" ile satır ekleyip değiştirebilir (değişiklik günlüğe yazılır).</div>' : ''}
     ${draft && !j.can_post ? '<div class="note">Taslak fişi Yetkili kesinleştirir.</div>' : ''}`);
   const msg = t => { const m = d.querySelector('#jMsg'); m.className = 'msg err'; m.textContent = t; };
@@ -3867,7 +3880,9 @@ async function journalView(id) {
   on('#jCopy', async () => { const nid = await rpc('journal_copy', { p_company_id: S.company.company_id, p_id: j.id, p_entry_date: today() }); toast('Kopya taslak açıldı'); loadJournals(); journalForm(nid); });
   on('#jEdit', async () => journalForm(j.id));
   on('#jUnSrc', async () => {
-    const r = prompt(`Fiş ${j.entry_number} silinecek, kaynak belge taslağa dönecek (faturada stok hareketi de geri alınır).\nBelgeyi düzeltip yeniden kaydedince fiş yeniden kesilir; kaydetmezseniz panelde "açık kayıt" uyarısı çıkar.\n\nNeden (zorunlu):`);
+    const kasa = ['partner_transaction', 'treasury_movement'].includes(j.source_type);
+    const r = prompt(kasa ? `Fiş ${j.entry_number} ve bağlı kasa/banka ya da cari hareketi silinecek.\nDoğrusunu Kasa & Banka ekranından yeniden girin.\n\nNeden (zorunlu):`
+      : `Fiş ${j.entry_number} silinecek, kaynak belge taslağa dönecek (faturada stok hareketi de geri alınır).\nBelgeyi düzeltip yeniden kaydedince fiş yeniden kesilir; kaydetmezseniz panelde "açık kayıt" uyarısı çıkar.\n\nNeden (zorunlu):`);
     if (!r) return;
     const res = await rpc('journal_unpost_source', { p_company_id: S.company.company_id, p_id: j.id, p_reason: r });
     toast(res.message); closeDrawer(); loadJournals();
