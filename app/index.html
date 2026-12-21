@@ -494,7 +494,6 @@
         <textarea id="opPaste" rows="6" style="width:100%;margin-top:8px;font-family:inherit" placeholder="Eski programdan 31.12 tarihli mizanı Excel'e alın, BAŞLIK SATIRIYLA BİRLİKTE (Hesap kodu, Hesap adı, … Borç bakiye / Alacak bakiye ya da Bakiye) seçip kopyalayın ve buraya yapıştırın.&#10;Ana ve grup hesap satırları (100, 100.01 gibi) kendiliğinden atlanır; yalnız en alt hesaplar alınır."></textarea>
         <div class="footer-actions" style="justify-content:flex-start;margin-top:6px"><button class="btn primary" id="opRead">Mizanı oku ve eşleştir</button><span class="muted" id="opReadMsg"></span></div>
         <h3>Mizan hesaplarını kontrol edin</h3>
-        <datalist id="opAccList"></datalist>
         <div class="tablewrap"><table>
           <thead><tr><th>Eski hesap kodu</th><th>Eski hesap adı</th><th class="num">Borç bakiye</th><th class="num">Alacak bakiye</th><th style="width:34%">Bizdeki hesap</th><th>Durum</th><th></th></tr></thead>
           <tbody id="opBody"></tbody><tfoot id="opFoot"></tfoot></table></div>
@@ -659,7 +658,7 @@
         <label class="chk">Bitiş <input type="date" id="rpTo" style="width:auto"></label>
         <span id="rpLevelBox"><select id="rpLevel" style="width:200px"><option value="1">Ana hesaplar (3 hane)</option><option value="2">2. seviye</option><option value="3">3. seviye</option><option value="4">Alt hesaplar (en detay)</option><option value="all">Tüm seviyeler (ağaç)</option></select></span>
         <span id="rpCmpBox" class="hidden"><label class="chk"><input type="checkbox" id="rpCmp"> Önceki dönemle karşılaştır</label></span>
-        <span id="rpAccBox" class="hidden"><input id="rpAcc" list="rpAccList" placeholder="Hesap kodu veya adı" style="width:240px"><datalist id="rpAccList"></datalist></span>
+        <span id="rpAccBox" class="hidden" style="display:inline-block;vertical-align:middle"><select id="rpAcc" style="width:340px"><option value="">— hesap seçin —</option></select></span>
         <label class="chk"><input type="checkbox" id="rpDrafts"> Taslak fişler dahil</label>
         <div class="spacer"></div>
         <button class="btn" id="rpXls">Excel'e aktar</button><button class="btn" id="rpPrint">Yazdır</button>
@@ -3416,7 +3415,7 @@ async function loadOpening() {
   const [st, accs] = await Promise.all([rpc('opening_journal_status', { p_company_id: S.company.company_id }), loadAccounts()]);
   OP.status = st; OP.accs = accs;
   loadPartnerOpenings().catch(e => toast(e.message, true));
-  $('#opAccList').innerHTML = accs.map(a => `<option value="${esc(opAccLabel(a))}"></option>`).join('');
+  OP.accOpts = accs.map(a => `<option value="${a.id}">${esc(opAccLabel(a))}</option>`).join('');
   if (!$('#opDate').value) {
     const fps = (st.fiscal_periods || []).filter(f => f.status === 'open');
     $('#opDate').value = st.exists ? st.entry_date : (fps.find(f => f.start >= '2027-01-01') || fps[0] || {}).start || '2027-01-01';
@@ -3490,15 +3489,18 @@ function opDraw() {
   const body = $('#opBody');
   body.innerHTML = OP.rows.length ? OP.rows.map((r, i) => `<tr data-i="${i}" style="${r.acc ? '' : 'background:var(--bad-soft)'}">
       <td>${esc(r.code)}</td><td>${esc(r.name)}</td><td class="num">${r.debit ? nf(r.debit) : ''}</td><td class="num">${r.credit ? nf(r.credit) : ''}</td>
-      <td><input list="opAccList" data-f="acc" value="${r.acc ? esc(opAccLabel(r.acc)) : ''}" placeholder="hesap kodu ya da adı yazıp seçin"></td>
+      <td>${r.acc && !r.edit ? `${esc(opAccLabel(r.acc))} <button class="btn small link" data-f="chg">değiştir</button>`
+        : `<select data-f="acc" style="min-width:260px"><option value="">— hesap seçin —</option>${OP.accOpts || ''}</select>`}</td>
       <td>${!r.acc ? '<span class="tag bad">Eşleşmedi</span>' : r.how === 'kod' ? '<span class="tag ok">Kod aynı</span>' : r.how === 'ad' ? '<span class="tag ok">Ad aynı</span>' : '<span class="tag ok">Siz seçtiniz</span>'}
         ${r.acc && other[r.acc.id] ? `<div class="note" style="margin:2px 0 0">Stok/cari açılışından ${tl(other[r.acc.id])} var; fark yazılır</div>` : ''}</td>
       <td><button class="btn small link" data-f="del" title="Satırı çıkar">×</button></td></tr>`).join('')
     : '<tr><td colspan="7" class="empty">Mizanı yapıştırıp "Mizanı oku" deyin.</td></tr>';
   body.querySelectorAll('tr[data-i]').forEach(tr => {
     const r = OP.rows[Number(tr.dataset.i)];
-    tr.querySelector('[data-f=acc]').onchange = e => { const v = e.target.value.trim(); const code = v.split(' — ')[0].trim();
-      r.acc = OP.accs.find(a => opAccLabel(a) === v) || OP.accs.find(a => a.account_code === code) || null; r.how = r.acc ? 'el' : null; opDraw(); };
+    const sel = tr.querySelector('select[data-f=acc]');
+    if (sel) { if (r.acc) sel.value = String(r.acc.id);
+      sel.onchange = e => { const a = OP.accs.find(x => String(x.id) === e.target.value); if (!a) return; r.acc = a; r.how = 'el'; r.edit = false; opDraw(); }; }
+    const chg = tr.querySelector('[data-f=chg]'); if (chg) chg.onclick = () => { r.edit = true; opDraw(); };
     tr.querySelector('[data-f=del]').onclick = () => { OP.rows.splice(Number(tr.dataset.i), 1); opDraw(); };
   });
   const d = OP.rows.reduce((s, r) => s + r.debit, 0), c = OP.rows.reduce((s, r) => s + r.credit, 0), bad = OP.rows.filter(r => !r.acc).length;
@@ -3918,7 +3920,6 @@ async function journalForm(id, pre) {
                   : [{ account_id: null, debit: null, credit: null, description: '' }, { account_id: null, debit: null, credit: null, description: '' }];
   const d = openDrawer(`
     <div class="drawer-head"><h2>${j ? 'Fiş ' + esc(j.entry_number) + ' (taslak)' : 'Yeni muhasebe fişi'}</h2><button class="btn" data-x>Kapat</button></div>
-    <datalist id="accList">${ACCOUNTS.map(a => `<option value="${esc(accLabel(a))}">`).join('')}</datalist>
     <div class="grid">
       <div><label>Fiş tarihi</label><input id="jfDate" type="date" value="${head.date}"></div>
       <div class="span2"><label>Açıklama</label><input id="jfDesc" value="${esc(head.desc)}" placeholder="ör. Aralık kira tahakkuku"></div>
@@ -4307,9 +4308,8 @@ const readPartner = d => { const o = {}; d.querySelectorAll('[data-p]').forEach(
 function accountForm(parentCode) {
   const parents = ACCT.filter(a => a.level <= 3);
   const d = openDrawer(`<div class="drawer-head"><h2>Hesap ekle</h2><button class="btn" data-x>Kapat</button></div>
-    <datalist id="parList">${parents.map(a => `<option value="${esc(a.account_code)}">${esc(a.account_name)}</option>`).join('')}</datalist>
     <div class="grid two">
-      <div><label>Üst hesap (kod)</label><input id="afPar" list="parList" value="${esc(parentCode || '')}" placeholder="ör. 770 veya 320"></div>
+      <div><label>Üst hesap</label><select id="afPar"><option value="">— üst hesap seçin —</option>${parents.map(a => `<option value="${esc(a.account_code)}" ${a.account_code === parentCode ? 'selected' : ''}>${esc(a.account_code)} — ${esc(a.account_name)}</option>`).join('')}${parentCode && !parents.some(a => a.account_code === parentCode) ? `<option value="${esc(parentCode)}" selected>${esc(parentCode)}</option>` : ''}</select></div>
       <div><label>Hesap kodu (boşsa program verir)</label><input id="afCode" placeholder="otomatik"></div>
       <div class="span2"><label>Hesap adı</label><input id="afName" placeholder="ör. Kırtasiye giderleri / Ege Et Ürünleri Ltd. Şti."></div>
     </div>
@@ -4321,7 +4321,7 @@ function accountForm(parentCode) {
     d.querySelector('#afPartner').classList.toggle('hidden', !cari);
     d.querySelector('#afHint').innerHTML = !c ? 'Üst hesabı seçin. Ör. 770 seçerseniz 770.00.01, 770.00.02… verilir; 320 seçerseniz firma hesabı 320.00.01.A001 biçiminde açılır.'
       : !a ? '<span class="neg">Bu kodda hesap yok.</span>' : `${esc(a.account_name)}${a.is_postable && Number(a.debit) + Number(a.credit) ? ' — <span class="neg">bu hesapta hareket var; altına hesap açılamaz</span>' : ''}${cari ? ' · cari hesap: firma bilgilerini doldurun' : ''}`; };
-  d.querySelector('#afPar').addEventListener('input', hint); hint();
+  d.querySelector('#afPar').addEventListener('change', hint); hint();
   d.querySelector('#afSave').onclick = async () => {
     const m = d.querySelector('#afMsg'); m.className = 'msg'; m.textContent = 'Kaydediliyor…';
     try { const cari = !d.querySelector('#afPartner').classList.contains('hidden'); const p = cari ? readPartner(d) : null;
@@ -4399,8 +4399,11 @@ async function loadReports() {
   if (RP.tab === 'bs') RP.data = await rpc('balance_sheet', { p_company_id: c, p_as_of: p.to, p_include_drafts: p.drafts });
   if (RP.tab === 'led') {
     if (!ACCT.length) ACCT = await rpc('accounts_tree', { p_company_id: c });
-    $('#rpAccList').innerHTML = ACCT.map(a => `<option value="${esc(a.account_code)}">${esc(a.account_name)}</option>`).join('');
-    const code = $('#rpAcc').value.trim();
+    // hesap listesi seçim kutusu (eski datalist bazı bilgisayarlarda açılmıyordu): kod — ad, pasifler işaretli
+    const sel = $('#rpAcc'), want = RP.accCode != null ? RP.accCode : sel.value; RP.accCode = null;
+    sel.innerHTML = '<option value="">— hesap seçin —</option>' + ACCT.map(a => `<option value="${esc(a.account_code)}">${esc(a.account_code)} — ${esc(a.account_name)}${a.is_active === false ? ' (pasif)' : ''}</option>`).join('');
+    sel.value = want || ''; if (want && sel.value !== want) { const o = document.createElement('option'); o.value = o.textContent = want; sel.appendChild(o); sel.value = want; }
+    const code = sel.value;
     RP.data = code ? await rpc('account_ledger', { p_company_id: c, p_account_code: code, p_from: p.from, p_to: p.to }) : [];
   }
   renderReports();
@@ -4417,7 +4420,7 @@ function renderReports() {
       <td class="num">${dc(r.total_debit)}</td><td class="num">${dc(r.total_credit)}</td><td class="num">${dc(r.balance_debit)}</td><td class="num">${dc(r.balance_credit)}</td></tr>`).join('') || '<tr><td colspan="10" class="empty">Bu aralıkta hareket yok</td></tr>';
     const tot = RP.data.filter(r => r.level === 1); const s = f => tot.reduce((a, r) => a + Number(r[f] || 0), 0);
     F.innerHTML = `<tr><td colspan="2"><b>Genel toplam</b> ${Math.abs(s('total_debit') - s('total_credit')) < 0.01 ? '<span class="tag ok">borç = alacak</span>' : '<span class="tag bad">denk değil</span>'}</td>${['opening_debit', 'opening_credit', 'period_debit', 'period_credit', 'total_debit', 'total_credit', 'balance_debit', 'balance_credit'].map(f => `<td class="num"><b>${nf(s(f))}</b></td>`).join('')}</tr>`;
-    B.querySelectorAll('tr[data-code]').forEach(tr => tr.onclick = () => { RP.tab = 'led'; $('#rpAcc').value = tr.dataset.code; loadReports().catch(e => toast(e.message, true)); });
+    B.querySelectorAll('tr[data-code]').forEach(tr => tr.onclick = () => { RP.tab = 'led'; RP.accCode = tr.dataset.code; loadReports().catch(e => toast(e.message, true)); });
   }
   if (RP.tab === 'is') {
     const { cur, prev } = RP.data; const pv = code => prev ? (prev.find(x => x.line_no === code) || {}).amount : null;
@@ -4444,10 +4447,9 @@ function renderReports() {
 document.querySelectorAll('#rpTabs button').forEach(b => b.onclick = () => { RP.tab = b.dataset.t; loadReports().catch(e => toast(e.message, true)); });
 ['rpFrom', 'rpTo', 'rpDrafts', 'rpCmp'].forEach(x => $('#' + x).addEventListener('change', () => loadReports().catch(e => toast(e.message, true))));
 $('#rpLevel').addEventListener('change', renderReports);
-$('#rpAcc').addEventListener('change', () => { const v = $('#rpAcc').value.trim(); const a = ACCT.find(x => x.account_code === v) || ACCT.find(x => x.account_name.toLocaleLowerCase('tr') === v.toLocaleLowerCase('tr'));
-  if (a) $('#rpAcc').value = a.account_code; loadReports().catch(e => toast(e.message, true)); });
+$('#rpAcc').addEventListener('change', () => loadReports().catch(e => toast(e.message, true)));
 const RP_TITLES = { tb: 'Mizan', is: 'Gelir Tablosu', bs: 'Bilanço', led: 'Hesap Ekstresi' };
-$('#rpPrint').onclick = () => { const t = RP_TITLES[RP.tab]; printTable(t, ($('#rpInfo').innerText || '') + (RP.tab === 'led' ? ' · ' + $('#rpAcc').value : ''),
+$('#rpPrint').onclick = () => { const t = RP_TITLES[RP.tab]; printTable(t, ($('#rpInfo').innerText || '') + (RP.tab === 'led' ? ' · ' + ($('#rpAcc').selectedOptions[0] || {}).textContent : ''),
   $('#rpHead').innerHTML.replace(/class="num"/g, 'class="n"'), $('#rpBody').innerHTML.replace(/class="num[^"]*"/g, 'class="n"'), $('#rpFoot').innerHTML.replace(/class="num[^"]*"/g, 'class="n"'), RP.tab === 'tb'); };
 $('#rpXls').onclick = async () => { try {
   const t = RP_TITLES[RP.tab], p = rpParams(), title = `${S.ref.company.name} — ${t} ${RP.tab === 'bs' ? fmtDate(p.to) : fmtDate(p.from) + '–' + fmtDate(p.to)}`;
@@ -4578,7 +4580,7 @@ start();
 (function () {
   const ESIK = 15;
   // cari, stok kalemi, ürün, hesap ve personel listeleri seçenek sayısından bağımsız olarak hep aranabilir
-  const ZORLA = '#iSup,#sCust,#ptP,#rfP,#cnP,#addEmp,#cAcc,#dpAcc,#eAcc,#rfAcc,#cfAddItem,#avAct,#mAcc,' +
+  const ZORLA = '#iSup,#sCust,#ptP,#rfP,#cnP,#addEmp,#cAcc,#dpAcc,#eAcc,#rfAcc,#cfAddItem,#avAct,#mAcc,#rpAcc,#afPar,' +
                 '[data-f="item"],[data-f="prod"],[data-f="acc"],[data-f="act"],[data-a]';
   const gerekli = s => s.options.length > ESIK || (s.options.length > 3 && s.matches(ZORLA));
   const css = document.createElement('style');
