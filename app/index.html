@@ -1417,7 +1417,7 @@ async function invoiceForm(id, startType) {
     <div class="note">Fiyatlar KDV hariç birim fiyattır. Stok satırları depoya, seçilen birimden temel birime çevrilerek girer (ör. 2 şişe = 1,4 lt). Kalem seçince son alıştaki birim, fiyat ve iskonto kendiliğinden gelir (birimi değiştirirseniz fiyat o birime çevrilir); fatura fiyatı farklıysa üzerine yazın. Fiyat son alıştan farklıysa satırda ▲/▼ ile yüzde farkı görünür; %10 ve üzeri farkta kayıt öncesi onay sorulur.</div>
     <div class="footer-actions"><div class="msg" id="iMsg"></div>
       ${inv ? '<button class="btn" id="iPrint">Yazdır</button>' : ''}
-      ${ro ? (inv.status === 'posted' ? (S.ref.can_approve ? '<button class="btn" id="iDelete">Sil</button><button class="btn" id="iUnpost" title="Stok hareketleri ve muhasebe fişi silinir, fatura düzenlenip yeniden işlenir">Taslağa al (düzelt)</button>' : '') + '<button class="btn" id="iCancelReq">İptal talebi aç</button>' : '')
+      ${ro ? (inv.status === 'posted' ? (monthOpen(inv.invoice_date) ? (S.ref.can_approve ? '<button class="btn" id="iDelete">Sil</button><button class="btn" id="iUnpost" title="Stok hareketleri ve muhasebe fişi silinir, fatura düzenlenip yeniden işlenir">Taslağa al (düzelt)</button>' : '') : '<button class="btn" id="iCancelReq" title="Kapanmış ay: ters kayıtla iptal">İptal talebi aç</button>') : '')
            : (inv ? '<button class="btn" id="iDelete">Sil</button>' : '') + '<button class="btn" id="iSaveDraft">Taslak kaydet</button><button class="btn primary" id="iPost">Kaydet ve işle</button>'}</div>
     ${ro && inv.status === 'posted' && S.ref.can_approve ? '<div class="note">Açık aydaki fatura silinebilir ya da taslağa alınıp düzeltilebilir. Kapanmış ayın faturası için iptal talebi (ters kayıt) kullanılır.</div>' : ''}`);
   d.classList.add('wide');
@@ -1594,6 +1594,10 @@ const SALE_TYPES = [
   { k: 'alkollu', name: 'Alkollü içecek', code: '600.00.05', vat: 20, kv: 0 },
   { k: 'diger', name: 'Diğer gelir', code: '600.00.04', vat: 20, kv: 0 }];
 const saleTypeOf = accId => { const a = (ACCOUNTS || []).find(x => x.id === accId); return SALE_TYPES.find(t => a && t.code === a.account_code); };
+// açık ay mı? (dönem listesinde kapalı görünmüyorsa açık sayılır; kesin kontrol veritabanında)
+// Kural (kullanıcı kararı 21.12): açık ayda hatalı belge silinir / taslağa alınır, kapanmış ayda iptal talebi (ters kayıt)
+const monthOpen = d => { if (!d) return true; const [y, m] = String(d).slice(0, 10).split('-');
+  const p = (S.ref.periods || []).find(x => x.label === `${m}.${y}` || x.label === `${Number(m)}.${y}`); return !p || p.status === 'open'; };
 // cari seçim etiketi: hesap kodu — ünvan (hesap kodu yoksa cari kodu)
 const pLabel = (code, name, pcode) => (code ? esc(code) + ' — ' : (pcode ? esc(pcode) + ' — ' : '')) + esc(name);
 const accOpts = (list, sel, empty) => (empty === undefined ? '<option value="">Hesap seçin…</option>' : empty) + list.map(a => `<option value="${a.id}" ${a.id === sel ? 'selected' : ''}>${esc(a.account_code)} ${esc(a.account_name)}</option>`).join('');
@@ -2680,8 +2684,8 @@ async function salesEntryView(id) {
       ${(x.items || []).map(i => `<tr><td>${esc(i.item_code)}</td><td>${esc(i.item_name)}</td><td class="num">${nf(i.quantity, 3)} ${esc(i.base_unit)}</td><td class="num">${tl(i.total_cost)}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">–</td></tr>'}</tbody>
       <tfoot><tr><th colspan="3">Toplam</th><th class="num">${tl(totC)}</th></tr></tfoot></table></div>
     <div class="footer-actions"><div class="msg" id="sevMsg"></div>
-      ${S.ref.can_approve && !cancelled ? '<button class="btn" id="sevDel">Sil (açık ay)</button>' : ''}
-      ${!cancelled && x.issue_id ? '<button class="btn" id="sevCancel">İptal talebi aç</button>' : ''}
+      ${S.ref.can_approve && !cancelled && monthOpen(x.entry_date) ? '<button class="btn" id="sevDel">Sil</button>' : ''}
+      ${!cancelled && x.issue_id && !monthOpen(x.entry_date) ? '<button class="btn" id="sevCancel" title="Kapanmış ay: ters kayıtla iptal">İptal talebi aç</button>' : ''}
       <button class="btn" id="sevXls">Excel</button><button class="btn primary" id="sevPrint">Yazdır</button></div>`);
   d.querySelector('[data-x]').onclick = closeDrawer;
   const err = e => { const m = d.querySelector('#sevMsg'); m.className = 'msg err'; m.textContent = e.message; };
@@ -3000,9 +3004,6 @@ document.querySelectorAll('[data-fntab]').forEach(b => b.onclick = () => { FN_TA
 $('#fnBalSearch').addEventListener('input', () => fnDrawBalances());
 const fnRange = () => ({ p_from: $('#fnFrom').value || null, p_to: $('#fnTo').value || null });
 const fnCancelBtn = (type, id) => `<button class="btn small link" data-cr="${type}:${id}">iptal talebi</button>`;
-// açık ay mı? (dönem listesinde kapalı görünmüyorsa açık sayılır; kesin kontrol veritabanında)
-const monthOpen = d => { if (!d) return true; const [y, m] = String(d).slice(0, 10).split('-');
-  const p = (S.ref.periods || []).find(x => x.label === `${m}.${y}` || x.label === `${Number(m)}.${y}`); return !p || p.status === 'open'; };
 // 36E: açık ayda hareket fişiyle birlikte silinir (doğrusu yeniden girilir); kapanmış ayda iptal talebi (ters kayıt)
 const fnRowAct = (type, id, date) => S.ref.can_approve && monthOpen(date)
   ? `<button class="btn small link" data-mdel="${type}:${id}" title="Hareket ve muhasebe fişi silinir; doğrusunu yeniden girin">sil</button>` : fnCancelBtn(type, id);
@@ -3796,8 +3797,8 @@ async function stockDocView(reference, issueId) {
         ${d.kind !== 'transfer' ? `<td class="num">${tl(l.unit_cost)}</td><td class="num">${tl(l.total_cost)}</td>` : ''}</tr>`).join('')}</tbody></table></div>
     ${d.kind !== 'transfer' ? `<div class="kpis" style="grid-template-columns:1fr"><div class="kpi"><span>Toplam maliyet</span><b>${tl(d.total_cost)}</b></div></div>` : ''}
     <div class="footer-actions"><div class="msg" id="sdMsg"></div>
-      ${S.ref.can_approve && !d.cancelled && d.kind !== 'alis' ? '<button class="btn" id="sdDelete">Belgeyi sil</button>' : ''}
-      ${issueId && !d.cancelled ? '<button class="btn" id="sdCancel">İptal talebi aç</button>' : ''}
+      ${S.ref.can_approve && !d.cancelled && d.kind !== 'alis' && monthOpen(d.doc_date) ? '<button class="btn" id="sdDelete">Belgeyi sil</button>' : ''}
+      ${issueId && !d.cancelled && !monthOpen(d.doc_date) ? '<button class="btn" id="sdCancel" title="Kapanmış ay: ters kayıtla iptal">İptal talebi aç</button>' : ''}
       <button class="btn primary" id="sdPrint">Yazdır</button></div>`, true);
   dr.querySelector('[data-x]').onclick = closeDrawer;
   dr.querySelector('#sdPrint').onclick = () => printStockDoc(d);
@@ -4054,8 +4055,8 @@ async function countForm(id) {
       ${edit ? `<label class="chk"><input type="checkbox" id="cfZero"> Sayılmayanları sıfır kabul et</label>
         <button class="btn" id="cfSave">Kaydet</button><button class="btn primary" id="cfDone">Kaydet ve sayımı tamamla</button>` : ''}
       ${['counted', 'approved'].includes(c.status) ? '<button class="btn" id="cfReopen">Yeniden aç</button>' : ''}
-      ${c.status === 'posted' && S.ref.can_approve ? '<button class="btn" id="cfUnpost" title="Fark hareketleri silinir, sayım düzenlemeye açılır">Geri al (düzenle)</button>' : ''}
-      ${c.status === 'posted' ? '<button class="btn" id="cfCancel">İptal talebi aç</button>' : ''}</div>`);
+      ${c.status === 'posted' && S.ref.can_approve && monthOpen(c.count_date) ? '<button class="btn" id="cfUnpost" title="Fark hareketleri silinir, sayım düzenlemeye açılır">Geri al (düzenle)</button>' : ''}
+      ${c.status === 'posted' && !monthOpen(c.count_date) ? '<button class="btn" id="cfCancel" title="Kapanmış ay: ters kayıtla iptal">İptal talebi aç</button>' : ''}</div>`);
   d.classList.add('wide');
   const item = l => S.items.find(i => i.id === l.stock_item_id);
   const costOf = l => (l.unit_cost !== null && l.unit_cost !== undefined && l.unit_cost !== '') ? Number(l.unit_cost) : (l.manual_cost ?? null);
