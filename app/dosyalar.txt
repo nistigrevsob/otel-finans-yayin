@@ -1,5 +1,5 @@
-# Otel Finans & Cost yayın listesi — sürüm 2026.12.21-3
-74e31f08975718748e5903fd8bb0137c7f785c1a4043eeee923f371859b92245  index.html
-b88c6c051f8716a6a6e827af65b3ab1b34e47d97fe19189b28f3a28c8400c76c  surum.js
+# Otel Finans & Cost yayın listesi — sürüm 2026.12.21-4
+bd93932f020f0f43b229c91e8943b9a4647de251dfdecae0e8700e47256a1d92  index.html
+016a5c1d77fb4dd5ec59e69170f50cf2d3555d00c882c8e25deba1d170112b64  surum.js
 41d8bb734a812c41b876a55beb410fe817b5f3910effa2c0cae5199efdd1e474  lib/supabase.js
 c9506197caf809a075b6dee1da0d36fb19da7158ffe8a88e7b0c96c5d8623c99  lib/xlsx.full.min.js

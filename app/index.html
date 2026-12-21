@@ -1830,6 +1830,12 @@ $('#zPrint').addEventListener('click', () => printTable('Z raporları', `${fmtDa
   Z_ROWS.map(r => `<tr><td>${fmtDate(r.z_date)}</td><td>${esc(r.outlet_name)}</td><td>${esc(r.z_number)}</td><td class="num">${dc(r.vat1)}</td><td class="num">${dc(r.vat10)}</td><td class="num">${dc(r.vat20)}</td><td class="num">${nf(r.gross_total)}</td><td class="num">${nf(r.vat_total)}</td><td class="num">${dc(r.cash_total)}</td><td class="num">${dc(r.card_total)}</td><td class="num">${dc(r.other_total)}</td></tr>`).join(''),
   $('#zFoot').innerHTML.replace(/<th colspan="2"><\/th>/, ''), true));
 
+const Z_STD = [[10, '600.00.02'], [10, '600.00.03'], [20, '600.00.05']];
+function zTemplateFor(o) {
+  const t = o && Array.isArray(o.template) ? o.template : [];
+  if (t.length) return t.map(x => ({ rate: Number(x.vat_rate), account_id: Number(x.account_id) }));
+  return Z_STD.map(([r, c]) => ({ rate: r, account_id: ((ACCOUNTS || []).find(a => a.account_code === c) || {}).id || null }));
+}
 async function zForm(id) {
   let z = null;
   try { await Promise.all([loadZRef(), loadAccounts()]); if (id) z = await rpc('z_report_detail', { p_company_id: S.company.company_id, p_id: id }); } catch (e) { toast(e.message, true); return; }
@@ -1838,12 +1844,10 @@ async function zForm(id) {
   const ro = z && z.status === 'posted';
   let outlet = outlets.find(o => o.id === (z ? z.outlet_id : num($('#zOutlet').value))) || outlets[0];
   const RATES = [20, 10, 1, 0];
-  // standart satırlar: %10 yiyecek, %10 alkolsüz içecek, %20 alkollü içecek; oran ve hesap her satırda değişir, "+ KDV satırı" ile eklenir
-  const ZSTD = [[10, '600.00.02'], [10, '600.00.03'], [20, '600.00.05']];
-  const accIdByCode = c => ((ACCOUNTS || []).find(a => a.account_code === c) || {}).id || null;
+  // yeni Z kasanın "Z standart satırları" ile açılır (Kasalar ayarı); oran ve hesap her satırda değişir, "+ KDV satırı" ile eklenir
   let rates = z ? z.lines.slice().sort((a, b) => (a.line_number || 0) - (b.line_number || 0))
                     .map(l => ({ rate: Number(l.vat_rate), gross: Number(l.gross_amount), account_id: l.account_id })) : [];
-  if (!rates.length) rates = ZSTD.map(([r, c]) => ({ rate: r, gross: null, account_id: accIdByCode(c) }));
+  if (!rates.length) rates = zTemplateFor(outlet).map(t => ({ ...t, gross: null }));
   const pays = z ? z.payments.map(p => ({ method: p.method, treasury_account_id: p.treasury_account_id, account_id: p.account_id, amount: Number(p.amount), description: p.description || '' }))
                  : [];
   ['cash', 'card'].forEach(m => { if (!pays.some(p => p.method === m)) pays.push({ method: m, treasury_account_id: null, amount: null }); });
@@ -1880,7 +1884,7 @@ async function zForm(id) {
   const r2 = v => Math.round(v * 100) / 100;
   const lastInfo = () => { d.querySelector('#zfLast').textContent = outlet.last_z ? `Bu kasanın son Z raporu: Z${outlet.last_z.number}, ${fmtDate(outlet.last_z.date)}` : 'Bu kasada henüz Z raporu yok.';
     const tn = id => (TREASURY.find(t => t.id === id) || {}).name || 'tanımlı değil';
-    d.querySelector('#zfPayNote').textContent = `Nakit → ${tn(outlet.cash_treasury_id)}, kredi kartı → ${tn(outlet.card_treasury_id)} (Kasalar ayarından değişir). Standart satırlar: %10 yiyecek, %10 alkolsüz içecek, %20 alkollü içecek. Oran ve gelir hesabı her satırda değişir; ek satır "+ KDV satırı" ile, boş satırlar kaydedilmez.`; };
+    d.querySelector('#zfPayNote').textContent = `Nakit → ${tn(outlet.cash_treasury_id)}, kredi kartı → ${tn(outlet.card_treasury_id)} (Kasalar ayarından değişir). Satırlar bu kasanın "Z standart satırları"ndan gelir (Kasalar ayarı). Oran ve gelir hesabı her satırda değişir; ek satır "+ KDV satırı" ile, boş satırlar kaydedilmez.`; };
   function draw() {
     d.querySelector('#zfRates').innerHTML = rates.map((r, i) => { const accId = r.account_id || outlet.accounts[String(r.rate)]; const net = r.gross ? r2(r.gross / (1 + r.rate / 100)) : 0;
       const rateCell = ro ? `<b>%${r.rate}</b>` : `<select data-f="rate" style="width:74px">${RATES.map(x => `<option value="${x}" ${x === r.rate ? 'selected' : ''}>%${x}</option>`).join('')}</select>`;
@@ -1916,7 +1920,7 @@ async function zForm(id) {
   if (zUn) zUn.onclick = async () => { if (!confirm(`Z${z.z_number} taslağa alınsın mı? Muhasebe fişi silinir.`)) return;
     try { toast(await rpc('z_report_unpost', { p_company_id: S.company.company_id, p_id: z.id, p_reason: 'Düzeltme için taslağa alındı' })); loadZReports(); zForm(z.id); } catch (e) { msg(e.message, true); } };
   if (ro) return;
-  d.querySelector('#zfOutlet').onchange = e => { outlet = outlets.find(o => o.id === num(e.target.value)); pays.forEach(p => { if (p.method !== 'other') p.treasury_account_id = null; });
+  d.querySelector('#zfOutlet').onchange = e => { outlet = outlets.find(o => o.id === num(e.target.value)); if (!z && !rates.some(r => r.gross)) rates = zTemplateFor(outlet).map(t => ({ ...t, gross: null })); pays.forEach(p => { if (p.method !== 'other') p.treasury_account_id = null; });
     if (!z) { d.querySelector('#zfNo').value = nextNo(outlet); d.querySelector('#zfSerial').value = (outlet.last_z && outlet.last_z.serial) || ''; } lastInfo(); draw(); };
   async function save() {
     const seen = new Set();
@@ -1951,6 +1955,9 @@ async function zOutletsView() {
       <div><label>Kredi kartı → POS hesabı</label><select data-k="card">${trOpts(CARD, o && o.card_treasury_id)}</select></div>
       ${o ? `<div><label>Durum</label><select data-k="active"><option value="1" ${o.active ? 'selected' : ''}>Aktif</option><option value="0" ${o.active ? '' : 'selected'}>Pasif</option></select></div>` : ''}
       ${[20, 10, 1, 0].map(r => `<div><label>KDV %${r} gelir hesabı</label><select data-r="${r}">${accOpts(REV, o ? o.accounts[String(r)] : null, '<option value="">varsayılan</option>')}</select></div>`).join('')}
+      <div style="grid-column:1/-1"><label>Z standart satırları — yeni Z bu satırlarla açılır (aynı KDV oranından birden fazla satır olabilir)</label>
+        <table class="lines" style="max-width:640px"><thead><tr><th style="width:90px">KDV</th><th>Gelir hesabı</th><th></th></tr></thead><tbody data-tpl></tbody></table>
+        <button class="btn small" type="button" data-tpladd style="margin-top:4px">+ satır</button></div>
     </div>
     <div class="footer-actions" style="margin-top:6px"><button class="btn small primary" data-save>${o ? 'Kaydet' : 'Kasa ekle'}</button></div></div>`;
   const d = openDrawer(`
@@ -1960,10 +1967,32 @@ async function zOutletsView() {
     <div class="msg" id="zoMsg"></div>`);
   d.classList.add('wide');
   d.querySelector('[data-x]').onclick = closeDrawer;
+  // her kartın Z şablonu
+  d.querySelectorAll('.outlet').forEach(box => {
+    const o = Z_OUTLETS.find(x => x.id === num(box.dataset.id));
+    box._tpl = zTemplateFor(o);
+    const body = box.querySelector('[data-tpl]'); if (!body) return;
+    const drawTpl = () => {
+      body.innerHTML = box._tpl.map((t, i) => `<tr data-i="${i}"><td><select data-tr>${[20, 10, 1, 0].map(x => `<option value="${x}" ${x === t.rate ? 'selected' : ''}>%${x}</option>`).join('')}</select></td>
+        <td><select data-ta data-nosearch>${accOpts(REV, t.account_id)}</select></td>
+        <td>${box._tpl.length > 1 ? `<button class="btn small link" type="button" data-td title="Satırı sil">✕</button>` : ''}</td></tr>`).join('');
+      body.querySelectorAll('tr').forEach(tr => { const t = box._tpl[Number(tr.dataset.i)];
+        tr.querySelector('[data-tr]').onchange = e => { t.rate = num(e.target.value); };
+        tr.querySelector('[data-ta]').onchange = e => { t.account_id = num(e.target.value) || null; };
+        const del = tr.querySelector('[data-td]'); if (del) del.onclick = () => { box._tpl.splice(Number(tr.dataset.i), 1); drawTpl(); }; });
+    };
+    box.querySelector('[data-tpladd]').onclick = () => { box._tpl.push({ rate: 10, account_id: null }); drawTpl(); };
+    drawTpl();
+  });
   d.querySelectorAll('.outlet').forEach(box => { const b = box.querySelector('[data-save]'); if (!b) return; b.onclick = async () => {
     const q = k => box.querySelector(`[data-k=${k}]`); const accounts = {}; box.querySelectorAll('[data-r]').forEach(s => accounts[s.dataset.r] = s.value ? Number(s.value) : '');
-    try { await rpc('z_outlet_save', { p_company_id: S.company.company_id, p_id: num(box.dataset.id), p_code: null, p_name: q('name').value, p_type: q('type').value, p_warehouse_id: num(q('wh').value),
+    try {
+      const tpl = (box._tpl || []).filter(t => t.account_id);
+      if (tpl.length < (box._tpl || []).length) throw new Error('Z standart satırlarında her satıra gelir hesabı seçin (ya da satırı silin).');
+      const seen = new Set(); for (const t of tpl) { const k = t.rate + ':' + t.account_id; if (seen.has(k)) throw new Error(`Z standart satırlarında %${t.rate} aynı gelir hesabıyla iki kez var.`); seen.add(k); }
+      const oid = await rpc('z_outlet_save', { p_company_id: S.company.company_id, p_id: num(box.dataset.id), p_code: null, p_name: q('name').value, p_type: q('type').value, p_warehouse_id: num(q('wh').value),
         p_cash_treasury_id: num(q('cash').value), p_card_treasury_id: num(q('card').value), p_accounts: accounts, p_is_active: q('active') ? q('active').value === '1' : true });
+      await rpc('z_outlet_template_save', { p_company_id: S.company.company_id, p_outlet_id: num(oid) || num(box.dataset.id), p_lines: tpl.map(t => ({ vat_rate: t.rate, account_id: t.account_id })) });
       toast('Kasa kaydedildi'); await loadZRef(); zOutletsView(); loadZReports(); }
     catch (e) { const m = d.querySelector('#zoMsg'); m.className = 'msg err'; m.textContent = e.message; } }; });
 }
