@@ -1372,7 +1372,7 @@ async function invoiceForm(id, startType) {
     ${ro && inv.journal_number ? `<div class="muted">Muhasebe fişi: ${esc(inv.journal_number)}${inv.stock_movement_date && inv.stock_movement_date !== inv.invoice_date ? ' · stoğa giriş tarihi ' + fmtDate(inv.stock_movement_date) : ''}</div>` : ''}
     <div class="grid">
       <div class="span2"><label>Tedarikçi</label>
-        <div style="display:flex;gap:6px"><select id="iSup" ${ro ? 'disabled' : ''}><option value="">Seçin…</option>${SUPPLIERS.filter(s => s.is_active).map(s => `<option value="${s.id}" ${s.id === head.partner_id ? 'selected' : ''}>${esc(s.legal_name)} (${esc(s.partner_code)})</option>`).join('')}</select>
+        <div style="display:flex;gap:6px"><select id="iSup" ${ro ? 'disabled' : ''}><option value="">Seçin…</option>${SUPPLIERS.filter(s => s.is_active).map(s => `<option value="${s.id}" ${s.id === head.partner_id ? 'selected' : ''}>${pLabel(s.payable_account, s.legal_name, s.partner_code)}</option>`).join('')}</select>
         ${ro ? '' : '<button class="btn small" id="iNewSup" title="Yeni tedarikçi">+ Yeni</button>'}</div></div>
       <div><label>Fatura no</label><input id="iNo" value="${esc(head.number)}" ${ro ? 'disabled' : ''}></div>
       <div><label>Fatura tarihi</label><input id="iDate" type="date" value="${head.date}" ${ro ? 'disabled' : ''}></div>
@@ -1553,7 +1553,7 @@ async function invoiceForm(id, startType) {
       const r = await rpc('account_create', { p_company_id: S.company.company_id, p_parent_code: '320', p_name: v('#nsName'), p_code: null,
         p_partner: { legal_name: v('#nsName'), tax_office: v('#nsOffice'), tax_number: v('#nsTax'), phone: v('#nsPhone'), email: v('#nsMail'), address: v('#nsAddr'), notes: v('#nsNote'), payment_term_days: String(numIn(v('#nsDays')) ?? 30) } });
       await loadSuppliers();
-      d.querySelector('#iSup').innerHTML = '<option value="">Seçin…</option>' + SUPPLIERS.filter(s => s.is_active).map(s => `<option value="${s.id}" ${s.id === r.partner_id ? 'selected' : ''}>${esc(s.legal_name)} (${esc(s.partner_code)})</option>`).join('');
+      d.querySelector('#iSup').innerHTML = '<option value="">Seçin…</option>' + SUPPLIERS.filter(s => s.is_active).map(s => `<option value="${s.id}" ${s.id === r.partner_id ? 'selected' : ''}>${pLabel(s.payable_account, s.legal_name, s.partner_code)}</option>`).join('');
       d.querySelector('#newSupBox').classList.add('hidden'); ACCT = []; toast(`Tedarikçi açıldı: ${r.partner_code}, hesap ${r.code}`);
     } catch (e) { msg(e.message, true); }
   };
@@ -1594,6 +1594,8 @@ const SALE_TYPES = [
   { k: 'alkollu', name: 'Alkollü içecek', code: '600.00.05', vat: 20, kv: 0 },
   { k: 'diger', name: 'Diğer gelir', code: '600.00.04', vat: 20, kv: 0 }];
 const saleTypeOf = accId => { const a = (ACCOUNTS || []).find(x => x.id === accId); return SALE_TYPES.find(t => a && t.code === a.account_code); };
+// cari seçim etiketi: hesap kodu — ünvan (hesap kodu yoksa cari kodu)
+const pLabel = (code, name, pcode) => (code ? esc(code) + ' — ' : (pcode ? esc(pcode) + ' — ' : '')) + esc(name);
 const accOpts = (list, sel, empty) => (empty === undefined ? '<option value="">Hesap seçin…</option>' : empty) + list.map(a => `<option value="${a.id}" ${a.id === sel ? 'selected' : ''}>${esc(a.account_code)} ${esc(a.account_name)}</option>`).join('');
 ['salSearch', 'salKind'].forEach(id => $('#' + id).addEventListener('input', renderSales));
 ['salFrom', 'salTo'].forEach(id => $('#' + id).addEventListener('change', () => loadSales().catch(e => toast(e.message, true))));
@@ -1641,7 +1643,7 @@ async function salesForm(id, kind) {
   const bireysel = CUSTOMERS.find(c => /bireysel|perakende/i.test(c.legal_name) && c.receivable_account);
   const head = inv ? { partner_id: inv.partner_id, number: inv.invoice_number, date: inv.invoice_date, due: inv.due_date, desc: inv.description || '' }
                    : { partner_id: bireysel ? bireysel.id : null, number: '', date: today(), due: '', desc: '' };
-  const custOpts = sel => '<option value="">Seçin…</option>' + CUSTOMERS.filter(c => c.is_active && c.receivable_account).map(c => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${esc(c.legal_name)} (${esc(c.receivable_account)})</option>`).join('');
+  const custOpts = sel => '<option value="">Seçin…</option>' + CUSTOMERS.filter(c => c.is_active && c.receivable_account).map(c => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${pLabel(c.receivable_account, c.legal_name, c.partner_code)}</option>`).join('');
   const d = openDrawer(`
     <div class="drawer-head"><h2>${inv ? 'Satış faturası ' + esc(inv.invoice_number) : kind === 'konaklama' ? 'Yeni konaklama faturası' : 'Yeni restoran / bar faturası'}</h2>
       ${inv ? (ro ? '<span class="tag ok">İşlendi</span>' : '<span class="tag warn">Taslak</span>') : ''}<button class="btn" data-x>Kapat</button></div>
@@ -2818,7 +2820,7 @@ async function rnForm(c) {
   const defAcc = c ? c.expense_account_id : (exp.find(a => a.account_code === '770') || exp[0] || {}).id;
   const d = openDrawer(`<div class="drawer-head"><h2>${c ? 'Kira tanımı' : 'Yeni kira tanımı'}</h2><button class="btn" data-x>Kapat</button></div>
     <div class="grid">
-      <div class="span2"><label>Kiraya veren (cari)</label><select id="rfP"><option value="">Seçin…</option>${sup.map(p => `<option value="${p.partner_id}" ${c && c.partner_id === p.partner_id ? 'selected' : ''}>${esc(p.partner_name)} (${esc(p.partner_code)})</option>`).join('')}</select></div>
+      <div class="span2"><label>Kiraya veren (cari)</label><select id="rfP"><option value="">Seçin…</option>${sup.map(p => `<option value="${p.partner_id}" ${c && c.partner_id === p.partner_id ? 'selected' : ''}>${pLabel(p.account_codes, p.partner_name, p.partner_code)}</option>`).join('')}</select></div>
       <div><label>Mülk / açıklama</label><input id="rfProp" value="${esc(c ? c.property : '')}" placeholder="ör. Otel binası, lojman"></div>
       <div><label>Net aylık kira (₺)</label><input id="rfNet" style="text-align:right" value="${c ? plain(c.net_amount) : ''}"></div>
       <div><label>Stopaj oranı (%)</label><input id="rfRate" style="text-align:right" value="${c ? plain(c.withholding_rate) : '20'}"></div>
@@ -2931,7 +2933,7 @@ async function chView(id) {
   if (acts.length) {
     const upd = () => { const a = d.querySelector('#chA').value, box = d.querySelector('#chTBox'), sel = d.querySelector('#chT'), lbl = d.querySelector('#chTLbl');
       box.classList.toggle('hidden', a === 'return');
-      if (a === 'endorse') { lbl.textContent = 'Ciro edilen tedarikçi'; sel.innerHTML = '<option value="">Seçin…</option>' + sup.map(p => `<option value="${p.partner_id}">${esc(p.partner_name)} (${esc(p.partner_code)}) — bakiye ${tl(p.balance)}</option>`).join(''); }
+      if (a === 'endorse') { lbl.textContent = 'Ciro edilen tedarikçi'; sel.innerHTML = '<option value="">Seçin…</option>' + sup.map(p => `<option value="${p.partner_id}">${pLabel(p.account_codes, p.partner_name, p.partner_code)} — bakiye ${tl(p.balance)}</option>`).join(''); }
       else if (a === 'at_bank') { lbl.textContent = 'Tahsile verilen banka'; sel.innerHTML = fnTreasOpts(['bank']); }
       else if (a === 'collect') { lbl.textContent = 'Paranın girdiği banka / kasa'; sel.innerHTML = (st === 'at_bank' ? '<option value="">Tahsile verildiği banka</option>' : '') + fnTreasOpts(['bank', 'cash']); }
       else if (a === 'pay') { lbl.textContent = 'Ödemenin çıktığı banka / kasa'; sel.innerHTML = fnTreasOpts(['bank', 'cash']); }
@@ -2968,7 +2970,7 @@ async function chForm() {
     <div class="footer-actions"><div class="msg" id="cnMsg"></div><button class="btn primary" id="cnSave">Kaydet</button></div>`);
   d.querySelector('[data-x]').onclick = closeDrawer;
   const fillP = () => { const L = /received/.test(d.querySelector('#cnK').value) ? cus : sup;
-    d.querySelector('#cnP').innerHTML = '<option value="">Seçin…</option>' + L.map(p => `<option value="${p.partner_id}">${esc(p.partner_name)} (${esc(p.partner_code)}) — bakiye ${tl(p.balance)}</option>`).join(''); };
+    d.querySelector('#cnP').innerHTML = '<option value="">Seçin…</option>' + L.map(p => `<option value="${p.partner_id}">${pLabel(p.account_codes, p.partner_name, p.partner_code)} — bakiye ${tl(p.balance)}</option>`).join(''); };
   d.querySelector('#cnK').onchange = fillP; fillP();
   d.querySelector('#cnSave').onclick = async () => { const m = d.querySelector('#cnMsg'), v = sel => d.querySelector(sel).value;
     try { const r = await rpc('cheque_create', { p_company_id: cid, p_kind: v('#cnK'), p_partner_id: num(v('#cnP')), p_date: v('#cnD') || null, p_due_date: v('#cnV') || null,
@@ -3148,7 +3150,7 @@ async function fnPartnerForm(type) {
   const kinds = type === 'payment' ? ['cash', 'bank', 'company_card', 'cheque_given', 'note_given'] : ['cash', 'bank', 'pos', 'cheque_received', 'note_received'];
   const d = openDrawer(`<div class="drawer-head"><h2>${type === 'payment' ? 'Tedarikçiye ödeme' : 'Müşteriden tahsilat'}</h2><button class="btn" data-x>Kapat</button></div>
     <div class="grid">
-      <div class="span2"><label>Cari</label><select id="ptP"><option value="">Seçin…</option>${parts.map(p => `<option value="${p.partner_id}">${esc(p.partner_name)} (${esc(p.partner_code)}) — bakiye ${tl(p.balance)}</option>`).join('')}</select></div>
+      <div class="span2"><label>Cari</label><select id="ptP"><option value="">Seçin…</option>${parts.map(p => `<option value="${p.partner_id}">${pLabel(p.account_codes, p.partner_name, p.partner_code)} — bakiye ${tl(p.balance)}</option>`).join('')}</select></div>
       <div><label>${type === 'payment' ? 'Ödemenin yapıldığı' : 'Tahsilatın girdiği'} kasa / banka</label><select id="ptT">${fnTreasOpts(kinds)}</select></div>
       <div><label>Tarih</label><input type="date" id="ptDate" value="${today()}"></div>
       <div><label>Tutar (₺)</label><input id="ptAmt" style="text-align:right"></div>
