@@ -1811,7 +1811,11 @@ async function zForm(id) {
   const ro = z && z.status === 'posted';
   let outlet = outlets.find(o => o.id === (z ? z.outlet_id : num($('#zOutlet').value))) || outlets[0];
   const RATES = [20, 10, 1, 0];
-  const rates = RATES.map(r => { const l = z && z.lines.find(x => Number(x.vat_rate) === r); return { rate: r, gross: l ? Number(l.gross_amount) : null, account_id: l ? l.account_id : null }; });
+  // her oran için bir sabit satır; aynı orandan ikinci (farklı gelir hesaplı) satırlar "+ KDV satırı" ile eklenir
+  const zl = z ? z.lines.slice().sort((a, b) => (a.line_number || 0) - (b.line_number || 0)) : [];
+  const rates = RATES.map(r => { const i = zl.findIndex(x => Number(x.vat_rate) === r); const l = i >= 0 ? zl.splice(i, 1)[0] : null;
+    return { rate: r, gross: l ? Number(l.gross_amount) : null, account_id: l ? l.account_id : null, fixed: true }; });
+  zl.forEach(l => rates.push({ rate: Number(l.vat_rate), gross: Number(l.gross_amount), account_id: l.account_id, fixed: false }));
   const pays = z ? z.payments.map(p => ({ method: p.method, treasury_account_id: p.treasury_account_id, account_id: p.account_id, amount: Number(p.amount), description: p.description || '' }))
                  : [];
   ['cash', 'card'].forEach(m => { if (!pays.some(p => p.method === m)) pays.push({ method: m, treasury_account_id: null, amount: null }); });
@@ -1831,7 +1835,8 @@ async function zForm(id) {
     <div id="zfLast" class="note"></div>
     <div class="grid two" style="align-items:start">
       <div><h3>KDV dökümü (Z'deki KDV dahil tutarlar)</h3>
-        <div class="tablewrap"><table class="lines"><thead><tr><th>KDV</th><th class="num">Tutar (KDV dahil)</th><th class="num">KDV hariç</th><th class="num">KDV</th></tr></thead><tbody id="zfRates"></tbody></table></div></div>
+        <div class="tablewrap"><table class="lines"><thead><tr><th>KDV</th><th>Gelir hesabı</th><th class="num">Tutar (KDV dahil)</th><th class="num">KDV hariç</th><th class="num">KDV</th><th></th></tr></thead><tbody id="zfRates"></tbody></table></div>
+         ${ro ? '' : '<button class="btn small" id="zfAddRate" type="button" style="margin-top:6px">+ KDV satırı (aynı orandan farklı gelir hesabı)</button>'}</div>
       <div><h3>Ödemeler</h3>
         <div class="tablewrap"><table class="lines"><thead><tr><th>Ödeme</th><th class="num">Tutar</th></tr></thead><tbody id="zfPays"></tbody></table></div>
         <div class="note" id="zfPayNote" style="margin-top:6px"></div></div>
@@ -1847,16 +1852,23 @@ async function zForm(id) {
   const r2 = v => Math.round(v * 100) / 100;
   const lastInfo = () => { d.querySelector('#zfLast').textContent = outlet.last_z ? `Bu kasanın son Z raporu: Z${outlet.last_z.number}, ${fmtDate(outlet.last_z.date)}` : 'Bu kasada henüz Z raporu yok.';
     const tn = id => (TREASURY.find(t => t.id === id) || {}).name || 'tanımlı değil';
-    d.querySelector('#zfPayNote').textContent = `Nakit → ${tn(outlet.cash_treasury_id)}, kredi kartı → ${tn(outlet.card_treasury_id)} (Kasalar ayarından değişir). Gelir hesapları KDV oranına göre kendiliğinden seçilir.`; };
+    d.querySelector('#zfPayNote').textContent = `Nakit → ${tn(outlet.cash_treasury_id)}, kredi kartı → ${tn(outlet.card_treasury_id)} (Kasalar ayarından değişir). Gelir hesabı KDV oranına göre kendiliğinden gelir; satırda değiştirebilir, aynı orandan ikinci satırı "+ KDV satırı" ile ekleyebilirsiniz.`; };
   function draw() {
     d.querySelector('#zfRates').innerHTML = rates.map((r, i) => { const accId = r.account_id || outlet.accounts[String(r.rate)]; const net = r.gross ? r2(r.gross / (1 + r.rate / 100)) : 0;
-      return `<tr data-i="${i}"><td><b>%${r.rate}</b></td><td class="num"><input data-f="g" style="width:120px;text-align:right" value="${plain(r.gross)}" ${ro ? 'disabled' : ''}></td>
-        <td class="num">${r.gross ? nf(net) : ''}</td><td class="num">${r.gross ? nf(r.gross - net) : ''}</td></tr>`; }).join('');
+      const rateCell = r.fixed ? `<b>%${r.rate}</b>` : `<select data-f="rate" style="width:74px" ${ro ? 'disabled' : ''}>${RATES.map(x => `<option value="${x}" ${x === r.rate ? 'selected' : ''}>%${x}</option>`).join('')}</select>`;
+      return `<tr data-i="${i}"><td>${rateCell}</td>
+        <td><select data-f="racc" data-nosearch style="width:210px" ${ro ? 'disabled' : ''}>${accOpts(REV, accId, '<option value="">varsayılan</option>')}</select></td>
+        <td class="num"><input data-f="g" style="width:120px;text-align:right" value="${plain(r.gross)}" ${ro ? 'disabled' : ''}></td>
+        <td class="num">${r.gross ? nf(net) : ''}</td><td class="num">${r.gross ? nf(r.gross - net) : ''}</td>
+        <td>${!r.fixed && !ro ? `<button class="btn small link" data-zdel="${i}" title="Satırı sil">✕</button>` : ''}</td></tr>`; }).join('');
     d.querySelector('#zfPays').innerHTML = pays.map((p, i) => `<tr data-i="${i}"><td><b>${p.method === 'cash' ? 'Nakit' : p.method === 'card' ? 'Kredi kartı' : esc(p.description || 'Diğer')}</b></td>
         <td class="num"><input data-f="amt" style="width:140px;text-align:right" value="${plain(p.amount)}" ${ro ? 'disabled' : ''}></td></tr>`).join('');
     if (!ro) {
       d.querySelectorAll('#zfRates tr[data-i]').forEach(tr => { const r = rates[Number(tr.dataset.i)];
         tr.querySelector('[data-f=g]').onchange = e => { r.gross = numIn(e.target.value); draw(); };
+        tr.querySelector('[data-f=racc]').onchange = e => { r.account_id = num(e.target.value) || null; };
+        const rs = tr.querySelector('[data-f=rate]'); if (rs) rs.onchange = e => { r.rate = num(e.target.value); r.account_id = null; draw(); };
+        const dl = tr.querySelector('[data-zdel]'); if (dl) dl.onclick = () => { rates.splice(Number(tr.dataset.i), 1); draw(); };
       });
       d.querySelectorAll('#zfPays tr[data-i]').forEach(tr => { const p = pays[Number(tr.dataset.i)];
         tr.querySelector('[data-f=amt]').onchange = e => { p.amount = numIn(e.target.value); draw(); }; });
@@ -1867,6 +1879,8 @@ async function zForm(id) {
       <div class="kpi"><span>Ödemeler toplamı</span><b>${tl(pay)}</b></div><div class="kpi ${Math.abs(diff) > 0.004 ? 'bad' : ''}"><span>Fark</span><b style="${Math.abs(diff) > 0.004 ? 'color:var(--bad,#c0392b)' : ''}">${Math.abs(diff) > 0.004 ? tl(diff) : 'Yok ✓'}</b></div>`;
   }
   lastInfo(); draw();
+  const zAdd = d.querySelector('#zfAddRate');
+  if (zAdd) zAdd.onclick = () => { rates.push({ rate: 10, gross: null, account_id: null, fixed: false }); draw(); };
   const zDel = d.querySelector('#zfDel');
   if (zDel) zDel.onclick = async () => { if (!confirm(`Z${z.z_number} silinsin mi?${ro ? ' Muhasebe fişi de silinir.' : ''}`)) return;
     try { toast(await rpc('z_report_delete', { p_company_id: S.company.company_id, p_id: z.id, p_reason: 'Ekrandan silindi' })); closeDrawer(); loadZRef().then(loadZReports); } catch (e) { msg(e.message, true); } };
@@ -3846,21 +3860,20 @@ async function journalForm(id, pre) {
       <td class="num"><b>${nf(t.td)}</b></td><td class="num"><b>${nf(t.tc)}</b></td><td></td></tr>`; };
   const draw = () => {
     body.innerHTML = lines.map((l, i) => `<tr data-i="${i}"><td class="muted">${i + 1}</td>
-      <td><input class="acc-in" list="accList" data-f="acc" value="${esc(accLabel(accById(l.account_id)))}" placeholder="ör. 770 veya kira"></td>
+      <td><select class="acc-in" data-f="acc"><option value="">— hesap seçin (üstte kod ya da ad yazın: 770, kira…) —</option>${l.account_id && !accById(l.account_id) ? `<option value="${l.account_id}" selected>(listede olmayan hesap #${l.account_id})</option>` : ''}${ACCOUNTS.map(a => `<option value="${a.id}" ${a.id === l.account_id ? 'selected' : ''}>${esc(accLabel(a))}</option>`).join('')}</select></td>
       <td><input data-f="desc" value="${esc(l.description)}"></td>
       <td class="num"><input data-f="debit" style="width:120px;text-align:right" value="${plain(l.debit)}"></td>
       <td class="num"><input data-f="credit" style="width:120px;text-align:right" value="${plain(l.credit)}"></td>
       <td><button class="btn small link" data-del="${i}" title="Satırı sil">✕</button></td></tr>`).join('');
     body.querySelectorAll('tr').forEach(tr => { const l = lines[Number(tr.dataset.i)];
       const acc = tr.querySelector('[data-f=acc]');
-      acc.onchange = () => { const v = acc.value.trim(); const code = v.split(' ')[0];
-        const a = ACCOUNTS.find(x => accLabel(x) === v) || ACCOUNTS.find(x => x.account_code === code) || (ACCOUNTS.filter(x => (x.account_code + ' ' + x.account_name).toLocaleLowerCase('tr').includes(v.toLocaleLowerCase('tr'))).length === 1 ? ACCOUNTS.find(x => (x.account_code + ' ' + x.account_name).toLocaleLowerCase('tr').includes(v.toLocaleLowerCase('tr'))) : null);
-        l.account_id = a ? a.id : null; acc.value = a ? accLabel(a) : v; acc.style.borderColor = a || !v ? '' : 'var(--bad)'; };
+      acc.onchange = () => { l.account_id = num(acc.value) || null; };
       tr.querySelector('[data-f=desc]').oninput = e => l.description = e.target.value;
       ['debit', 'credit'].forEach(f => { const inp = tr.querySelector(`[data-f=${f}]`);
         inp.oninput = () => { l[f] = numIn(inp.value); if (l[f]) { l[f === 'debit' ? 'credit' : 'debit'] = null; tr.querySelector(`[data-f=${f === 'debit' ? 'credit' : 'debit'}]`).value = ''; } drawFoot(); };
         inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); const i = Number(tr.dataset.i); if (i === lines.length - 1) { lines.push({ account_id: null, debit: null, credit: null, description: l.description }); draw(); }
-          body.querySelector(`tr[data-i="${i + 1}"] [data-f=acc]`).focus(); } }; });
+          const nx = body.querySelector(`tr[data-i="${i + 1}"] [data-f=acc]`); nx.focus();
+          setTimeout(() => { const q = nx.previousElementSibling; if (q && q.classList.contains('ss-q')) q.focus(); }, 200); } }; });
       tr.querySelector('[data-del]').onclick = () => { lines.splice(Number(tr.dataset.i), 1); if (!lines.length) lines.push({ account_id: null, debit: null, credit: null, description: '' }); draw(); };
     });
     drawFoot();
