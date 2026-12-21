@@ -3048,7 +3048,7 @@ async function fnMovementForm(type, preset) {
       <div><label>Tarih</label><input type="date" id="mDate" value="${today()}"></div>
       <div><label>Tutar (₺)</label><input id="mAmt" style="text-align:right"></div>
       ${type === 'transfer' ? `<div><label>Komisyon / masraf (₺)</label><input id="mFee" style="text-align:right" placeholder="POS komisyonu, EFT masrafı"></div>` : ''}
-      ${type !== 'transfer' ? `<div class="span2"><label>Karşı hesap ${pers ? '' : '(gider / gelir hesabı)'}</label><input list="mAccList" id="mAcc" value="${counter ? esc(counter.account_code + ' — ' + counter.account_name) : ''}" ${pers ? 'disabled' : ''} placeholder="hesap kodu ya da adı yazıp seçin (ör. 770, 653, 360)"><datalist id="mAccList">${accs.map(a => `<option value="${esc(a.account_code + ' — ' + a.account_name)}"></option>`).join('')}</datalist></div>` : ''}
+      ${type !== 'transfer' ? `<div class="span2"><label>Karşı hesap ${pers ? '' : '(gider / gelir hesabı)'}</label><select id="mAcc" ${pers ? 'disabled' : ''}><option value="">— hesap seçin (üstteki kutuya kod ya da ad yazın: 770, 653, 360…) —</option>${accs.map(a => `<option value="${esc(a.account_code + ' — ' + a.account_name)}" ${counter && counter.id === a.id ? 'selected' : ''}>${esc(a.account_code + ' — ' + a.account_name)}</option>`).join('')}</select></div>` : ''}
       <div><label>Belge no</label><input id="mDoc"></div><div class="span2"><label>Açıklama</label><input id="mDesc" placeholder="${pers ? 'ör. Aralık maaşları / personel adı' : ''}"></div>
     </div>
     ${preset ? `<div class="note">${preset === '335' ? 'Bordrodaki net maaşları öder; toplu ya da kişi kişi girebilirsiniz.' : preset === '336' ? 'Maaştan kesilen icra tutarını icra dairesine öder.' : 'Personele verilen avans; sonraki bordroda avans/kesinti sütununa yazıp mahsup edin.'} Karşı hesap ${esc(counter ? counter.account_code : preset)}.</div>` : ''}
@@ -4487,7 +4487,7 @@ start();
 (function () {
   const ESIK = 15;
   // cari, stok kalemi, ürün, hesap ve personel listeleri seçenek sayısından bağımsız olarak hep aranabilir
-  const ZORLA = '#iSup,#sCust,#ptP,#rfP,#cnP,#addEmp,#cAcc,#dpAcc,#eAcc,#rfAcc,#cfAddItem,#avAct,' +
+  const ZORLA = '#iSup,#sCust,#ptP,#rfP,#cnP,#addEmp,#cAcc,#dpAcc,#eAcc,#rfAcc,#cfAddItem,#avAct,#mAcc,' +
                 '[data-f="item"],[data-f="prod"],[data-f="acc"],[data-f="act"],[data-a]';
   const gerekli = s => s.options.length > ESIK || (s.options.length > 3 && s.matches(ZORLA));
   const css = document.createElement('style');
