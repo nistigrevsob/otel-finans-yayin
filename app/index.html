@@ -946,7 +946,7 @@ function renderStock() {
   $('#stockBody').innerHTML = rows.length ? rows.map(i => `
     <tr class="click ${i.is_active ? '' : 'inactive'}" data-id="${i.id}">
       <td data-chk><input type="checkbox" data-sel="${i.id}" style="width:auto" ${STOCK_SEL.has(i.id) ? 'checked' : ''}></td>
-      <td>${esc(i.item_code)}</td><td>${esc(i.item_name)}</td><td>${esc((S.ref.categories.find(c => c.id === i.category_id) || {}).path || i.category_name || '–')}</td><td>${esc(i.base_unit)}</td>
+      <td>${esc(i.item_code)}</td><td>${esc(i.item_name)}${i.semi_finished_mode ? ' <span class="tag">hazırlık</span>' : ''}</td><td>${esc((S.ref.categories.find(c => c.id === i.category_id) || {}).path || i.category_name || '–')}</td><td>${esc(i.base_unit)}</td>
       <td>${(i.units || []).map(u => `<span class="tag">1 ${esc(unitName(u.unit))} = ${nf(u.qty, u.qty % 1 ? 2 : 0)} ${esc(u.of)}</span>`).join('') || '<span class="muted">–</span>'}</td>
       <td class="num">${i.avg_cost === null ? '<span class="muted">alış yok</span>' : tl(i.avg_cost) + ' /' + esc(i.base_unit)}</td>
       <td class="num">${i.last_cost === null ? '–' : tl(i.last_cost)}</td>
@@ -1076,7 +1076,8 @@ function itemForm(it) {
         <select id="uOf">${S.ref.units.filter(u => u.dimension === unitInfo(it.base_unit).dimension).map(u => `<option ${u.code === it.base_unit ? 'selected' : ''}>${u.code}</option>`).join('')}</select>
         <button class="btn small" id="uAdd">Ekle</button></div>
       <div class="note">Örnek: 1 şişe = 70 cl, 1 koli = 24 adet, 1 paket = 500 g, 1 porsiyon = 250 g. Aynı birimi yeniden eklerseniz karşılığı güncellenir. Listede olmayan birim için Stok kartları › Birimler.</div>
-    </div>`}`, true);
+    </div>
+    <div class="section" id="semiBox"></div>`}`, !(it.semi_finished_mode));
   d.querySelector('[data-x]').onclick = closeDrawer;
   d.querySelector('#fCatNewLnk').onclick = ev => { ev.preventDefault(); const b = d.querySelector('#fCatNew'); b.classList.toggle('hidden');
     if (!b.classList.contains('hidden')) { d.querySelector('#fCatNewPar').value = d.querySelector('#fCat').value || ''; d.querySelector('#fCatNewName').focus(); } };
@@ -1101,6 +1102,7 @@ function itemForm(it) {
     } catch (e) { m.className = 'msg err'; m.textContent = e.message; }
   };
   if (!isNew) {
+    semiBox(d, it);
     d.querySelector('#fDel').onclick = async () => { if (!confirm(`${it.item_name} silinsin mi? Hareketi, faturası, sayımı ya da reçetesi varsa silinmez.`)) return;
       try { toast(await rpc('stock_item_delete', { p_company_id: S.company.company_id, p_id: it.id })); closeDrawer(); await loadStock(); }
       catch (e) { const m = d.querySelector('#fMsg'); m.className = 'msg err'; m.textContent = e.message; } };
@@ -1113,6 +1115,76 @@ function itemForm(it) {
       try { await rpc('stock_item_unit_save', { p_company_id: S.company.company_id, p_stock_item_id: it.id, p_unit: b.dataset.del, p_qty: 0, p_of_unit: it.base_unit });
         await loadStock(); itemForm(S.items.find(i => i.id === it.id)); } catch (e) { toast(e.message, true); }
     });
+  }
+}
+
+/* Bar / mutfak hazırlığı (sos, şurup…): içerik düzenleme */
+async function semiBox(d, it) {
+  const box = d.querySelector('#semiBox'), can = S.ref.can_activate_recipe;
+  let det;
+  try { det = await rpc('semi_recipe_detail', { p_company_id: S.company.company_id, p_stock_item_id: it.id }); }
+  catch (e) { box.innerHTML = `<div class="note">Hazırlık içeriği okunamadı: ${esc(e.message)}</div>`; return; }
+  if (!det.mode && !can) { box.remove(); return; }
+  if (!det.mode) {
+    box.innerHTML = `<h3>Hazırlık içeriği</h3><div class="note">Bu kalemi kendiniz hazırlıyorsanız (sos, şurup, karışım) içeriğini yazabilirsiniz; satışta stoktan bu kalem değil malzemeleri düşer.</div><button class="btn small" id="smOpen">İçerik tanımla</button>`;
+    box.querySelector('#smOpen').onclick = () => { d.classList.remove('narrow'); edit(); };
+    return;
+  }
+  edit();
+  function edit() {
+    const r = det.recipe, lines = r ? r.lines.map(l => ({ ...l, quantity: Number(l.quantity), waste_percent: Number(l.waste_percent) })) : [{ stock_item_id: null, quantity: null, unit: '', waste_percent: 0 }];
+    box.innerHTML = `<h3>Hazırlık içeriği ${r ? `<span class="muted" style="font-weight:400">— sürüm ${r.version}</span>` : ''}</h3>
+      <div class="unitrow" style="margin-bottom:8px">Bu içerikten <input id="smYield" style="width:80px" value="${r ? plain(r.yield) : '1'}"> ${esc(it.base_unit)} çıkar.</div>
+      <div class="tablewrap"><table class="lines"><thead><tr><th>Malzeme</th><th class="num">Net miktar</th><th>Birim</th><th class="num">Fire %</th><th class="num">Satır maliyeti</th><th></th></tr></thead><tbody id="smBody"></tbody></table></div>
+      ${can ? '<div style="margin-top:8px"><button class="btn small" id="smAdd">+ Malzeme ekle</button></div>' : ''}
+      <div class="note" id="smCost"></div>
+      ${det.used_in.length ? `<div class="note">Kullanıldığı reçeteler: ${det.used_in.map(esc).join(', ')}. Kaydedince bundan sonraki satışlarda hepsi yeni içerikle düşer; eski içerik arşivde kalır.</div>` : ''}
+      ${can ? `<div class="footer-actions"><div class="msg" id="smMsg"></div>${det.mode === 'recipe_only' ? '<button class="btn" id="smOff">Hazırlık olmaktan çıkar</button>' : ''}<button class="btn primary" id="smSave">İçeriği kaydet</button></div>` : ''}`;
+    const items = S.items.filter(i => i.id !== it.id), y = box.querySelector('#smYield');
+    const total = () => {
+      let t = 0, miss = false;
+      lines.forEach(l => { const m = S.items.find(i => i.id === l.stock_item_id), b = m ? toBase(m, l.quantity, l.unit) : null;
+        if (!m || b === null || m.avg_cost === null) { miss = true; return; } t += b / (1 - (l.waste_percent || 0) / 100) * m.avg_cost; });
+      const yy = numIn(y.value);
+      box.querySelector('#smCost').textContent = `Malzeme toplamı ${tl(t)}${yy > 0 ? ` · 1 ${it.base_unit} maliyeti ${tl(t / yy)}` : ''}${miss ? ' (alışı girilmemiş malzeme var)' : ''}`;
+    };
+    const draw = () => {
+      const body = box.querySelector('#smBody');
+      body.innerHTML = lines.map((l, n) => { const m = S.items.find(i => i.id === l.stock_item_id), b = m ? toBase(m, l.quantity, l.unit) : null, c = b === null || m.avg_cost === null ? null : b / (1 - (l.waste_percent || 0) / 100) * m.avg_cost;
+        return `<tr data-i="${n}"><td><select data-f="item"><option value="">Seçin…</option>${items.filter(i => i.is_active || i.id === l.stock_item_id).map(i => `<option value="${i.id}" ${i.id === l.stock_item_id ? 'selected' : ''}>${esc(i.item_name)} (${esc(i.base_unit)})${i.is_active ? '' : ' (pasif)'}</option>`).join('')}</select></td>
+          <td class="num"><input class="w-qty" data-f="qty" style="text-align:right" value="${plain(l.quantity)}"></td>
+          <td><select class="w-unit" data-f="unit">${unitsForItem(m).map(u => `<option value="${u}" ${u === l.unit ? 'selected' : ''}>${esc(unitName(u))}</option>`).join('')}</select></td>
+          <td class="num"><input class="w-waste" data-f="waste" style="text-align:right" value="${plain(l.waste_percent)}"></td>
+          <td class="num">${c === null ? '<span class="muted">–</span>' : tl(c)}</td><td>${can ? '<button class="btn small link" data-f="del">sil</button>' : ''}</td></tr>`; }).join('') || '<tr><td colspan="6" class="empty">Malzeme ekleyin</td></tr>';
+      body.querySelectorAll('tr[data-i]').forEach(tr => { const l = lines[Number(tr.dataset.i)], f = k => tr.querySelector(`[data-f=${k}]`);
+        f('item').onchange = e => { l.stock_item_id = num(e.target.value); const m = S.items.find(i => i.id === l.stock_item_id); l.unit = m ? (m.base_unit === 'kg' ? 'g' : m.base_unit === 'lt' ? 'cl' : 'adet') : ''; draw(); };
+        f('qty').onchange = e => { l.quantity = numIn(e.target.value); draw(); };
+        f('unit').onchange = e => { l.unit = e.target.value; draw(); };
+        f('waste').onchange = e => { l.waste_percent = numIn(e.target.value) || 0; draw(); };
+        if (can) f('del').onclick = () => { lines.splice(Number(tr.dataset.i), 1); draw(); }; });
+      if (!can) box.querySelectorAll('input,select').forEach(x => x.disabled = true);
+      total();
+    };
+    y.addEventListener('input', total); draw();
+    if (!can) return;
+    const msg = t => { const m = box.querySelector('#smMsg'); m.className = 'msg err'; m.textContent = t; };
+    const again = async t => { toast(t); await loadStock(); itemForm(S.items.find(i => i.id === it.id)); };
+    box.querySelector('#smAdd').onclick = () => { lines.push({ stock_item_id: null, quantity: null, unit: '', waste_percent: 0 }); draw(); };
+    box.querySelector('#smSave').onclick = async () => {
+      const clean = lines.filter(l => l.stock_item_id);
+      if (!clean.length) return msg('En az bir malzeme seçin.');
+      if (clean.some(l => !l.quantity)) return msg('Her malzemenin miktarını yazın.');
+      if (!(numIn(y.value) > 0)) return msg('Çıkan miktarı yazın.');
+      const sig = a => JSON.stringify(a.map(l => [l.stock_item_id, Number(l.quantity), l.unit, Number(l.waste_percent || 0)]).sort());
+      if (r && sig(clean) === sig(r.lines) && numIn(y.value) === Number(r.yield)) return toast('İçerikte değişiklik yok.');
+      try { await again(await rpc('semi_recipe_save', { p_company_id: S.company.company_id, p_stock_item_id: it.id, p_yield: numIn(y.value),
+        p_lines: clean.map(l => ({ stock_item_id: l.stock_item_id, quantity: l.quantity, unit: l.unit, waste_percent: l.waste_percent || 0 })) })); } catch (e) { msg(e.message); }
+    };
+    const off = box.querySelector('#smOff');
+    if (off) off.onclick = async () => {
+      if (!confirm(`${it.item_name} normal stok kalemine dönsün mü? Bundan sonra satışta malzemeleri değil bu kalemin kendisi stoktan düşer.`)) return;
+      try { await again(await rpc('semi_recipe_remove', { p_company_id: S.company.company_id, p_stock_item_id: it.id })); } catch (e) { msg(e.message); }
+    };
   }
 }
 
