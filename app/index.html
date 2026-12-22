@@ -873,7 +873,9 @@ async function start() {
     fillFilters();
     ['purFrom', 'trfFrom', 'cikFrom', 'seFrom', 'jFrom', 'salFrom', 'zFrom', 'fnFrom'].forEach(i => $('#' + i).value = monthStart()); ['purTo', 'trfTo', 'cikTo', 'seTo', 'jTo', 'salTo', 'zTo', 'fnTo'].forEach(i => $('#' + i).value = '');
     $('#login').classList.add('hidden'); $('#app').classList.remove('hidden');
-    await Promise.all([loadStock(), loadRecipes()]);
+    const ls = await Promise.allSettled([loadStock(), loadRecipes()]);
+    S.items = S.items || []; S.products = S.products || [];
+    const bad = ls.find(x => x.status === 'rejected'); if (bad) toast('Bir liste yüklenemedi: ' + bad.reason.message + ' Sayfayı yenileyip yeniden deneyin.', true);
     showPage('dashboard');
   } catch (err) { toast(err.message, true); $('#login').classList.remove('hidden'); }
 }
@@ -4141,7 +4143,7 @@ async function countForm(id) {
   try { c = await rpc('count_detail', { p_company_id: S.company.company_id, p_count_id: id }); } catch (e) { toast(e.message, true); return; }
   const edit = c.status === 'draft', noteEdit = ['draft', 'counted', 'approved'].includes(c.status);
   const L = c.lines.map(l => ({ ...l, entries: (l.entered_details && l.entered_details.length) ? l.entered_details.map(e => ({ qty: Number(e.qty), unit: e.unit }))
-    : (l.is_counted ? [{ qty: Number(l.counted_quantity), unit: l.base_unit }] : [{ qty: null, unit: l.base_unit }]), dirty: false }));
+    : (l.is_counted ? [{ qty: Number(l.counted_quantity) - Number(l.prep_quantity || 0), unit: l.base_unit }] : [{ qty: null, unit: l.base_unit }]), dirty: false }));
   const d = openDrawer(`
     <div class="drawer-head"><h2>Sayım ${esc(c.count_number)} — ${esc(c.warehouse_name)}</h2>${cntStatus(c.status)}<button class="btn" data-x>Kapat</button></div>
     <div class="muted">${fmtDate(c.count_date)} · ${esc(c.description || '')}${c.counted_by ? ` · tamamlayan <b>${whoShort(c.counted_by)}</b> ${whenShort(c.counted_at)}` : ''}${c.approved_by ? ` · 1. onay <b>${whoShort(c.approved_by)}</b> ${whenShort(c.approved_at)}` : ''}${c.posted_by ? ` · ${c.approved_by ? 'giderleştiren' : 'işleyen'} <b>${whoShort(c.posted_by)}</b> ${whenShort(c.posted_at)}` : ''}</div>
@@ -4152,6 +4154,7 @@ async function countForm(id) {
       <label class="chk"><input type="checkbox" id="cfBlind"> Kör sayım (sistem miktarını gizle)</label>
       <label class="chk"><input type="checkbox" id="cfOnlyLeft"> Yalnız sayılmayanlar</label>
       <div class="spacer"></div>
+      ${edit && S.items.some(i => i.is_active && i.semi_finished_mode === 'recipe_only' && !c.lines.some(l => l.stock_item_id === i.id)) ? '<button class="btn" id="cfPreps" title="Hazır sos ve şurupları sayıma ekler; saydığınız miktar malzemelerine dağıtılır">+ Hazırlıkları ekle</button>' : ''}
       ${edit ? `<select id="cfAddItem" style="width:220px"><option value="">+ Listeye kalem ekle…</option>${S.items.filter(i => i.is_active && !c.lines.some(l => l.stock_item_id === i.id)).map(i => `<option value="${i.id}">${esc(i.item_name)}</option>`).join('')}</select>` : ''}
     </div>
     <div class="kpis" id="cfKpis" style="grid-template-columns:repeat(4,1fr)"></div>
@@ -4171,7 +4174,9 @@ async function countForm(id) {
   const costOf = l => (l.unit_cost !== null && l.unit_cost !== undefined && l.unit_cost !== '') ? Number(l.unit_cost) : (l.manual_cost ?? null);
   const lineTotal = l => { const vals = l.entries.filter(e => e.qty !== null && e.qty !== undefined); if (!vals.length) return null;
     let s = 0; for (const e of vals) { const b = toBase(item(l), e.qty, e.unit); if (b === null) return NaN; s += b; } return s; };
-  const kpis = () => { let n = 0, done = 0, sh = 0, su = 0; L.forEach(l => { n++; const t = lineTotal(l); if (t !== null) done++;
+  // Hazırlık (sos vb.) satırı kendi stoğuna değil malzemelerine yazılır; malzeme satırında "hazırlıktan" payı eklenir
+  const prepOf = l => Number(l.prep_quantity || 0), withPrep = l => { const t = lineTotal(l); return t === null || l.is_prep ? t : t + prepOf(l); };
+  const kpis = () => { let n = 0, done = 0, sh = 0, su = 0; L.forEach(l => { n++; const t = withPrep(l); if (t !== null) done++; if (l.is_prep) return;
       const diff = (t === null ? (edit ? null : Number(l.counted_quantity)) : t); if (diff !== null && !isNaN(diff) && costOf(l) !== null) { const v = (diff - Number(l.system_quantity)) * costOf(l); if (v < 0) sh += v; else su += v; } });
     const blind = d.querySelector('#cfBlind').checked;
     d.querySelector('#cfKpis').innerHTML = `<div class="kpi"><span>Sayılan kalem</span><b>${done} / ${n}</b></div>` + (blind ? '' :
@@ -4179,18 +4184,18 @@ async function countForm(id) {
   const draw = () => {
     const q = d.querySelector('#cfSearch').value.toLocaleLowerCase('tr'), blind = d.querySelector('#cfBlind').checked, left = d.querySelector('#cfOnlyLeft').checked;
     let cat = null, html = '';
-    L.forEach((l, i) => { const t = lineTotal(l);
+    L.forEach((l, i) => { const t = withPrep(l);
       if (q && !(l.item_code + ' ' + l.item_name).toLocaleLowerCase('tr').includes(q)) return;
       if (left && t !== null) return;
       if (l.category_name !== cat) { cat = l.category_name; html += `<tr class="cat"><td colspan="7" style="background:#f3f5f7;font-weight:600">${esc(cat || 'Kategorisiz')}</td></tr>`; }
-      const shown = edit ? t : Number(l.counted_quantity);
-      const diff = shown === null || isNaN(shown) ? null : shown - Number(l.system_quantity);
+      const shown = edit || l.is_prep ? t : Number(l.counted_quantity);
+      const diff = l.is_prep || shown === null || isNaN(shown) ? null : shown - Number(l.system_quantity);
       const units = unitsForItem(item(l));
-      html += `<tr data-i="${i}"><td><b>${esc(l.item_name)}</b><div class="muted" style="font-size:12px">${esc(l.item_code)} · ${esc(l.base_unit)}</div></td>
-        <td class="num sys">${nf(l.system_quantity, 3)}</td>
+      html += `<tr data-i="${i}"><td><b>${esc(l.item_name)}</b><div class="muted" style="font-size:12px">${esc(l.item_code)} · ${esc(l.base_unit)}${l.is_prep ? ' · <span class="tag">hazırlık</span>' : ''}</div></td>
+        <td class="num sys">${l.is_prep ? '<span class="muted">–</span>' : nf(l.system_quantity, 3)}</td>
         <td><div class="entries">${l.entries.map((e, k) => `<input data-q="${k}" value="${plain(e.qty)}" ${edit ? '' : 'disabled'} inputmode="decimal"><select data-u="${k}" ${edit ? '' : 'disabled'}>${(units.length ? units : [l.base_unit]).map(u => `<option value="${esc(u)}" ${u === e.unit ? 'selected' : ''}>${esc(unitName(u))}</option>`).join('')}</select>`).join('<span class="muted">+</span>')}
           ${edit ? '<button class="btn small link" data-addu title="Başka birimle ekle (ör. koli + şişe)">+ birim</button>' : ''}</div></td>
-        <td class="num"><b>${shown === null ? '<span class="muted">–</span>' : isNaN(shown) ? '<span class="neg">çevrim yok</span>' : nf(shown, 3)}</b></td>
+        <td class="num"><b>${shown === null ? '<span class="muted">–</span>' : isNaN(shown) ? '<span class="neg">çevrim yok</span>' : nf(shown, 3)}</b>${l.is_prep ? '<div class="muted" style="font-size:11px">malzemelerine dağıtılır</div>' : prepOf(l) ? `<div class="muted" style="font-size:11px">hazırlıktan +${nf(prepOf(l), 3)}</div>` : ''}</td>
         <td class="num sys ${diff < 0 ? 'neg' : diff > 0 ? 'pos' : ''}">${diff === null ? '' : nf(diff, 3)}</td>
         <td class="num sys ${diff < 0 ? 'neg' : diff > 0 ? 'pos' : ''}">${diff === null ? '' : costOf(l) !== null ? nf(diff * costOf(l))
           : (edit && diff > 0 ? `<div style="text-align:left"><span class="tag warn">maliyeti yok</span><input data-mc value="${plain(l.manual_cost)}" placeholder="${(item(l) || {}).last_cost ? 'son alış ' + nf(item(l).last_cost) : 'birim maliyet ₺'}" title="Bu kalemin dönemde devri/alışı yok. Fazla çıkan malın birim maliyetini (KDV hariç, ${esc(l.base_unit)} başına) yazın." style="width:110px;margin-top:3px;text-align:right"></div>` : '<span class="muted">maliyet yok</span>')}</td>
@@ -4211,27 +4216,32 @@ async function countForm(id) {
   ['cfSearch', 'cfBlind', 'cfOnlyLeft'].forEach(x => d.querySelector('#' + x).addEventListener('input', draw));
   d.querySelector('[data-x]').onclick = () => { if (L.some(l => l.dirty) && !confirm('Kaydedilmemiş sayım girişleri var. Yine de kapatılsın mı?')) return; closeDrawer(); loadCounts().catch(() => {}); };
   const msg = (t, err) => { const m = d.querySelector('#cfMsg'); m.className = 'msg ' + (err ? 'err' : 'ok'); m.textContent = t; };
+  let prepTouched = false;
   const save = async () => {
+    prepTouched = false;
     const bad = L.find(l => isNaN(lineTotal(l))); if (bad) throw new Error(`${bad.item_name}: seçilen birimin çevrimi yok; stok kartında tanımlayın.`);
     for (const l of L.filter(x => x.costDirty)) {
       await rpc('count_set_manual_cost', { p_company_id: S.company.company_id, p_count_id: c.id, p_stock_item_id: l.stock_item_id, p_unit_cost: l.manual_cost }); l.costDirty = false; }
     const payload = L.filter(l => l.dirty).map(l => ({ line_id: l.line_id, entries: l.entries.filter(e => e.qty !== null && e.qty !== undefined), notes: l.notes || '' }));
     if (!payload.length) return 'Kaydedildi.';
-    const r = await rpc('count_save_lines', { p_company_id: S.company.company_id, p_count_id: c.id, p_lines: payload }); L.forEach(l => l.dirty = false); return r;
+    const r = await rpc('count_save_lines', { p_company_id: S.company.company_id, p_count_id: c.id, p_lines: payload }); prepTouched = L.some(l => l.dirty && l.is_prep); L.forEach(l => l.dirty = false); return r;
   };
   const on = (sel, fn) => { const b = d.querySelector(sel); if (b) b.onclick = () => fn().catch(e => msg(e.message, true)); };
-  on('#cfSave', async () => msg(await save()));
+  on('#cfSave', async () => { const r = await save(); if (prepTouched) { toast(r + ' Hazırlıklar malzemelerine dağıtıldı.'); countForm(c.id); } else msg(r); });
   on('#cfDone', async () => { await save();
+    if (prepTouched) { alert('Hazırlıklar (sos vb.) malzemelerine dağıtıldı. Listedeki farkları kontrol edip "Kaydet ve sayımı tamamla"ya yeniden basın.'); countForm(c.id); return; }
     const left = L.filter(l => lineTotal(l) === null).length, zero = d.querySelector('#cfZero').checked;
     if (left && !zero) throw new Error(`${left} kalem sayılmadı. Sayın ya da "Sayılmayanları sıfır kabul et" kutusunu işaretleyin.`);
-    const nc = L.filter(l => { const t = lineTotal(l); return t !== null && !isNaN(t) && t - Number(l.system_quantity) > 0 && costOf(l) === null; });
+    const nc = L.filter(l => { const t = l.is_prep ? null : (lineTotal(l) === null ? prepOf(l) : withPrep(l)); return t !== null && !isNaN(t) && t - Number(l.system_quantity) > 0 && costOf(l) === null; });
     if (nc.length) throw new Error(`Maliyeti olmayan fazla kalem: ${nc.map(l => l.item_name).join(', ')}. "Fark ₺" sütununa birim maliyeti yazın (ya da önce alış faturası / açılış stoğu girin).`);
+    const noPrep = S.items.some(i => i.is_active && i.semi_finished_mode === 'recipe_only') && !L.some(l => l.is_prep);
+    if (noPrep && !confirm('Listede hiç hazırlık (sos, şurup…) yok. Bu depoda hazır sos varsa "İptal" deyip "+ Hazırlıkları ekle" ile sayın; yoksa "Tamam" ile devam edin.')) return;
     if (!confirm('Sayım tamamlansın mı? Stok henüz değişmez; farklar Sayım farkları raporuna düşer ve 1. onaya gider. (Hiç fark yoksa sayım doğrudan işlenir.)')) return;
     alert(await rpc('count_complete', { p_company_id: S.company.company_id, p_count_id: c.id, p_accept_uncounted_as_zero: zero })); loadCounts(); countForm(c.id); });
   on('#cfReopen', async () => { toast(await rpc('count_reopen', { p_company_id: S.company.company_id, p_count_id: c.id })); countForm(c.id); });
   on('#cfCancel', async () => { const r = prompt('İptal nedeni (zorunlu) — fark hareketleri ters kayda alınır:'); if (!r) return;
     toast(await rpc('cancel_request_create', { p_doc_type: 'stock_count', p_doc_id: c.id, p_reason: r })); });
-  on('#cfPrint', async () => printCount(c, L, lineTotal, edit));
+  on('#cfPrint', async () => printCount(c, L, withPrep, edit));
   const saveNotes = async () => { const p = L.filter(l => l.dirty).map(l => ({ line_id: l.line_id, notes: l.notes || '' })); if (!p.length) return null;
     const r = await rpc('count_line_notes', { p_company_id: S.company.company_id, p_count_id: c.id, p_notes: p }); L.forEach(l => l.dirty = false); return r; };
   on('#cfNotes', async () => msg((await saveNotes()) || 'Değişiklik yok.'));
@@ -4243,6 +4253,7 @@ async function countForm(id) {
     alert(await rpc('count_post', { p_company_id: S.company.company_id, p_count_id: c.id })); loadCounts().catch(() => {}); countForm(c.id); });
   on('#cfUnpost', async () => { if (!confirm('Sayım geri alınsın mı? Fark hareketleri silinir, sayım yeniden düzenlenebilir.')) return;
     toast(await rpc('count_unpost', { p_company_id: S.company.company_id, p_count_id: c.id, p_reason: 'Düzeltme için geri alındı' })); loadCounts().catch(() => {}); countForm(c.id); });
+  on('#cfPreps', async () => { if (L.some(l => l.dirty)) await save(); toast(await rpc('count_add_preps', { p_company_id: S.company.company_id, p_count_id: c.id })); countForm(c.id); });
   const ai = d.querySelector('#cfAddItem'); if (ai) ai.onchange = async () => { if (!ai.value) return;
     try { if (L.some(l => l.dirty)) await save(); await rpc('count_add_item', { p_company_id: S.company.company_id, p_count_id: c.id, p_stock_item_id: Number(ai.value) }); countForm(c.id); } catch (e) { msg(e.message, true); } };
 }
@@ -4330,11 +4341,11 @@ function printCount(c, L, lineTotal, edit) {
   const body = printHead('Ay Sonu Sayım Tutanağı', c.company_name, c.count_number, c.count_date) +
     `<div class="meta"><div><span>Depo</span>${esc(c.warehouse_name)}</div><div><span>Durum</span>${c.status === 'posted' ? 'İşlendi' : 'Sayım sürüyor'}</div><div><span>Sayan</span>${esc(c.counted_by || '')}</div></div>
     <table><thead><tr><th>Kod</th><th>Kalem</th><th>Birim</th><th class="n">Sistem</th><th>Sayım girişi</th><th class="n">Sayılan</th><th class="n">Fark</th><th class="n">Birim maliyet</th><th class="n">Fark ₺</th></tr></thead><tbody>
-    ${L.map(l => { const t = edit ? lineTotal(l) : Number(l.counted_quantity); const df = t === null || isNaN(t) ? null : t - Number(l.system_quantity);
+    ${L.map(l => { const t = edit || l.is_prep ? lineTotal(l) : Number(l.counted_quantity); const df = l.is_prep || t === null || isNaN(t) ? null : t - Number(l.system_quantity);
       return `<tr><td>${esc(l.item_code)}</td><td>${esc(l.item_name)}</td><td>${esc(l.base_unit)}</td><td class="n">${nf(l.system_quantity, 3)}</td>
         <td>${l.entries.filter(e => e.qty !== null).map(e => nf(e.qty, e.qty % 1 ? 3 : 0) + ' ' + esc(unitName(e.unit))).join(' + ')}</td>
         <td class="n">${t === null ? '' : nf(t, 3)}</td><td class="n">${df === null ? '' : nf(df, 3)}</td><td class="n">${nf(l.unit_cost, 4)}</td><td class="n">${df === null ? '' : nf(df * Number(l.unit_cost))}</td></tr>`; }).join('')}
-    </tbody><tfoot><tr><td colspan="8">Net fark</td><td class="n">${nf(L.reduce((s, l) => { const t = edit ? lineTotal(l) : Number(l.counted_quantity); return s + (t === null || isNaN(t) ? 0 : (t - Number(l.system_quantity)) * Number(l.unit_cost)); }, 0))} ₺</td></tr></tfoot></table>` +
+    </tbody><tfoot><tr><td colspan="8">Net fark</td><td class="n">${nf(L.reduce((s, l) => { if (l.is_prep) return s; const t = edit ? lineTotal(l) : Number(l.counted_quantity); return s + (t === null || isNaN(t) ? 0 : (t - Number(l.system_quantity)) * Number(l.unit_cost)); }, 0))} ₺</td></tr></tfoot></table>` +
     signBlock(['Sayan', 'Depo sorumlusu', 'Kontrol eden (Cost)']);
   printDoc(c.count_number, body);
 }
