@@ -210,6 +210,7 @@
         <input type="search" id="stockSearch" placeholder="Kod veya ad ara…">
         <select id="stockCatFilter"></select>
         <label class="chk"><input type="checkbox" id="stockInactive"> Pasifleri göster</label>
+        <label class="chk" title="Sos, şurup, hamur, marine gibi içeriği tanımlı kartlar"><input type="checkbox" id="stockPrep"> Yalnız hazırlıklar (sos vb.)</label>
         <div class="spacer"></div>
         <button class="btn" id="whBtn">Depolar</button>
         <button class="btn" id="unitsBtn">Birimler</button>
@@ -270,6 +271,7 @@
         <div class="spacer"></div>
         <button class="btn" id="openingBtn">+ Açılış stoğu</button>
         <button class="btn" id="newExpBtn" title="Elektrik, kira, nakliye, bakım gibi stoğa girmeyen faturalar">+ Gider faturası</button>
+        <button class="btn" id="newRetBtn" title="Tedarikçiye kestiğiniz iade faturası: stoktan düşer, cari borcu azaltır">+ İade faturası</button>
         <button class="btn primary" id="newPurBtn">+ Yeni alış faturası</button>
       </div>
       <div class="tablewrap"><table>
@@ -401,8 +403,11 @@
         <div class="footer-actions" style="justify-content:flex-start">
           <button class="btn primary" data-pt="payment">+ Tedarikçiye ödeme</button>
           <button class="btn primary" data-pt="receipt">+ Müşteriden tahsilat</button>
+          <button class="btn" id="ctNew" title="İki cari hesap arasında (ör. 320 → 120) kasa ve banka kullanmadan aktarım">+ Cari virman</button>
         </div>
         <div class="tablewrap"><table><thead><tr><th>Tarih</th><th>İşlem</th><th>Cari</th><th>Kasa / banka</th><th class="num">Tutar</th><th>Belge no</th><th>Vade</th><th>Açıklama</th><th>Fiş</th><th></th></tr></thead><tbody id="fnPtBody"></tbody></table></div>
+        <h3>Cari virmanlar</h3>
+        <div class="tablewrap"><table><thead><tr><th>Tarih</th><th>Borç yazılan cari</th><th>Alacak yazılan cari</th><th class="num">Tutar</th><th>Belge no</th><th>Açıklama</th><th>Fiş</th><th></th></tr></thead><tbody id="ctBody"></tbody></table></div>
       </div>
       <div id="fnPersonnel" class="hidden">
         <div class="kpis" id="fnPersCards"></div>
@@ -925,7 +930,7 @@ async function loadStock() {
   S.items = await rpc('stock_items_list', { p_company_id: S.company.company_id, p_period_id: S.period, p_include_inactive: true });
   renderStock();
 }
-['stockSearch', 'stockCatFilter', 'stockInactive'].forEach(id => $('#' + id).addEventListener('input', renderStock));
+['stockSearch', 'stockCatFilter', 'stockInactive', 'stockPrep'].forEach(id => $('#' + id).addEventListener('input', renderStock));
 const STOCK_SEL = new Set();
 function renderCatTree() {
   const cat = $('#stockCatFilter').value, inact = $('#stockInactive').checked;
@@ -943,7 +948,8 @@ function renderCatTree() {
 function renderStock() {
   const q = $('#stockSearch').value.toLocaleLowerCase('tr'), cat = $('#stockCatFilter').value, inact = $('#stockInactive').checked;
   const catSet = cat && cat !== 'none' ? catDescendants(Number(cat)) : null;
-  const rows = S.items.filter(i => (inact || i.is_active) && (cat === 'none' ? !i.category_id : (!catSet || catSet.has(i.category_id))) &&
+  const prep = $('#stockPrep').checked;
+  const rows = S.items.filter(i => (inact || i.is_active) && (!prep || i.semi_finished_mode) && (cat === 'none' ? !i.category_id : (!catSet || catSet.has(i.category_id))) &&
     (!q || (i.item_code + ' ' + i.item_name).toLocaleLowerCase('tr').includes(q)));
   $('#stockBody').innerHTML = rows.length ? rows.map(i => `
     <tr class="click ${i.is_active ? '' : 'inactive'}" data-id="${i.id}">
@@ -1434,20 +1440,27 @@ const kindTag = k => ({ alis: '<span class="tag ok">Alış</span>', acilis: '<sp
 
 /* ============ STOK GİRİŞİ (ALIŞ FATURASI) ============ */
 async function loadPurchases() {
-  const rows = await rpc('purchase_invoices_list', { p_company_id: S.company.company_id, p_from: $('#purFrom').value || null, p_to: $('#purTo').value || null });
+  const rg = { p_company_id: S.company.company_id, p_from: $('#purFrom').value || null, p_to: $('#purTo').value || null };
+  const [pur, ret] = await Promise.all([rpc('purchase_invoices_list', rg), rpc('purchase_returns_list', rg)]);
+  const rows = pur.concat(ret.map(r => ({ ...r, ret: true, subtotal: -r.subtotal, vat_total: -r.vat_total, grand_total: -r.grand_total }))).sort((a, b) => a.invoice_date < b.invoice_date ? 1 : a.invoice_date > b.invoice_date ? -1 : b.id - a.id);
   const q = $('#purSearch').value.toLocaleLowerCase('tr');
   const f = rows.filter(r => !q || (r.invoice_number + ' ' + r.partner_name).toLocaleLowerCase('tr').includes(q));
   const st = r => r.status === 'posted' ? (r.cancel_pending ? '<span class="tag warn">İptal talebi</span>' : '<span class="tag ok">İşlendi</span>')
     : r.status === 'cancelled' ? '<span class="tag">İptal</span>' : '<span class="tag warn">Taslak</span>';
   $('#purBody').innerHTML = f.length ? f.map(r => `<tr class="click ${r.status === 'cancelled' ? 'inactive' : ''}" data-id="${r.id}">
-    <td>${fmtDate(r.invoice_date)}</td><td>${esc(r.invoice_number)}</td><td>${esc(r.partner_name)}</td>
+    <td>${fmtDate(r.invoice_date)}</td><td>${esc(r.invoice_number)}${r.ret ? ' <span class="tag bad">İade</span>' : ''}</td><td>${esc(r.partner_name)}</td>
     <td class="num">${tl(r.subtotal)}</td><td class="num">${tl(r.vat_total)}</td><td class="num"><b>${tl(r.grand_total)}</b></td>
     <td>${fmtDate(r.due_date)}</td><td>${st(r)}</td><td class="muted">${esc(r.journal_number || '')}</td></tr>`).join('')
     : '<tr><td colspan="9" class="empty">Bu tarih aralığında alış faturası yok</td></tr>';
   $('#purBody').querySelectorAll('tr[data-id]').forEach(tr => tr.onclick = () => invoiceForm(Number(tr.dataset.id)));
 }
 let EXP_ACCOUNTS = null, SUPPLIERS = [];
-async function loadSuppliers() { SUPPLIERS = await rpc('partners_list', { p_company_id: S.company.company_id, p_type: 'supplier' }); }
+async function loadSuppliers() { SUPPLIERS = await rpc('partners_list', { p_company_id: S.company.company_id, p_type: null }); }
+// Seçenek değeri "cariId:hesapTürü"; aynı firmanın 320 ve 120 hesabı ayrı ayrı seçilir
+const supOptions = (pid, link) => { const o = []; SUPPLIERS.filter(s => s.is_active || s.id === pid).forEach(s => [['payable', s.payable_account], ['receivable', s.receivable_account]].forEach(([k, c]) => { if (c) o.push({ s, k, c }); }));
+  o.sort((a, b) => (a.k === b.k ? a.s.legal_name.localeCompare(b.s.legal_name, 'tr') : a.k === 'payable' ? -1 : 1));
+  const l = link || (o.some(x => x.s.id === pid && x.k === 'payable') ? 'payable' : 'receivable');
+  return '<option value="">Seçin…</option>' + o.map(x => `<option value="${x.s.id}:${x.k}" ${x.s.id === pid && x.k === l ? 'selected' : ''}>${pLabel(x.c, x.s.legal_name, x.s.partner_code)}</option>`).join(''); };
 
 const PRICE_WARN_PCT = 10; // son alış fiyatından bu oranda (%) farkta uyar
 async function invoiceForm(id, startType) {
@@ -1457,7 +1470,7 @@ async function invoiceForm(id, startType) {
     await loadSuppliers();
     if (id) inv = await rpc('purchase_invoice_detail', { p_company_id: S.company.company_id, p_invoice_id: id });
   } catch (e) { toast(e.message, true); return; }
-  const ro = inv && inv.status !== 'draft';
+  const ro = inv && inv.status !== 'draft', ret = inv ? !!inv.is_return : startType === 'return';
   const head = inv ? { partner_id: inv.partner_id, number: inv.invoice_number, date: inv.invoice_date, due: inv.due_date, desc: inv.description || '' }
                    : { partner_id: null, number: '', date: today(), due: '', desc: '' };
   const lines = inv ? inv.lines.map(l => ({ line_type: l.line_type, stock_item_id: l.stock_item_id, warehouse_id: l.warehouse_id, account_id: l.account_id,
@@ -1467,14 +1480,14 @@ async function invoiceForm(id, startType) {
     : [{ line_type: 'stock', stock_item_id: null, warehouse_id: S.ref.warehouses[0] && S.ref.warehouses[0].id, quantity: null, unit: '', unit_price: null, discount_percent: 0, vat_rate: 20 }];
   const lastHints = {}, lastRec = {};
   const d = openDrawer(`
-    <div class="drawer-head"><h2>${inv ? 'Alış faturası ' + esc(inv.invoice_number) : startType === 'expense' ? 'Yeni gider faturası' : 'Yeni alış faturası'}</h2>
+    <div class="drawer-head"><h2>${inv ? (ret ? 'Alış iade faturası ' : 'Alış faturası ') + esc(inv.invoice_number) : ret ? 'Yeni alış iade faturası' : startType === 'expense' ? 'Yeni gider faturası' : 'Yeni alış faturası'}</h2>
       ${ro ? `<span class="tag ${inv.status === 'posted' ? 'ok' : ''}">${inv.status === 'posted' ? 'İşlendi' : 'İptal'}</span>` : inv ? '<span class="tag warn">Taslak</span>' : ''}
       <button class="btn" data-x>Kapat</button></div>
     ${ro && inv.journal_number ? `<div class="muted">Muhasebe fişi: ${esc(inv.journal_number)}${inv.stock_movement_date && inv.stock_movement_date !== inv.invoice_date ? ' · stoğa giriş tarihi ' + fmtDate(inv.stock_movement_date) : ''}</div>` : ''}
     <div class="grid">
-      <div class="span2"><label>Tedarikçi</label>
-        <div style="display:flex;gap:6px"><select id="iSup" ${ro ? 'disabled' : ''}><option value="">Seçin…</option>${SUPPLIERS.filter(s => s.is_active).map(s => `<option value="${s.id}" ${s.id === head.partner_id ? 'selected' : ''}>${pLabel(s.payable_account, s.legal_name, s.partner_code)}</option>`).join('')}</select>
-        ${ro ? '' : '<button class="btn small" id="iNewSup" title="Yeni tedarikçi">+ Yeni</button>'}</div></div>
+      <div class="span2"><label>Cari hesap (320 satıcı ya da 120 alıcı / acente)</label>
+        <div style="display:flex;gap:6px"><select id="iSup" ${ro ? 'disabled' : ''}>${supOptions(head.partner_id, inv && inv.partner_link)}</select>
+        ${ro || ret ? '' : '<button class="btn small" id="iNewSup" title="Yeni tedarikçi">+ Yeni</button>'}</div></div>
       <div><label>Fatura no</label><input id="iNo" value="${esc(head.number)}" ${ro ? 'disabled' : ''}></div>
       <div><label>Fatura tarihi</label><input id="iDate" type="date" value="${head.date}" ${ro ? 'disabled' : ''}></div>
       <div><label>Vade (boşsa tedarikçi vadesi)</label><input id="iDue" type="date" value="${head.due || ''}" ${ro ? 'disabled' : ''}></div>
@@ -1515,6 +1528,7 @@ async function invoiceForm(id, startType) {
       <div class="footer-actions" style="margin-top:8px"><button class="btn small" id="niCancel">Vazgeç</button><button class="btn small primary" id="niSave">Kalemi kaydet ve satıra ekle</button></div>
     </div>`}
     <div class="kpis" id="iTotals" style="grid-template-columns:repeat(4,1fr)"></div>
+    ${ret ? '<div class="note"><b>İade:</b> mallar seçtiğiniz depodan düşer, cari hesaba borç yazılır (borcunuz azalır), KDV 391 hesabına gider. Birim fiyatı iade ettiğiniz alış faturasındaki fiyatla (iskonto dahil) yazın. Fatura no: sizin kestiğiniz iade faturasının numarası.</div>' : ''}
     <div class="note">Fiyatlar KDV hariç birim fiyattır. Stok satırları depoya, seçilen birimden temel birime çevrilerek girer (ör. 2 şişe = 1,4 lt). Kalem seçince son alıştaki birim, fiyat ve iskonto kendiliğinden gelir (birimi değiştirirseniz fiyat o birime çevrilir); fatura fiyatı farklıysa üzerine yazın. Fiyat son alıştan farklıysa satırda ▲/▼ ile yüzde farkı görünür; %10 ve üzeri farkta kayıt öncesi onay sorulur.</div>
     <div class="footer-actions"><div class="msg" id="iMsg"></div>
       ${inv ? '<button class="btn" id="iPrint">Yazdır</button>' : ''}
@@ -1622,7 +1636,7 @@ async function invoiceForm(id, startType) {
   }
   d.querySelector('#iAddStock').onclick = () => { lines.push({ line_type: 'stock', stock_item_id: null, warehouse_id: (lines.find(x => x.warehouse_id) || {}).warehouse_id || (S.ref.warehouses[0] || {}).id, quantity: null, unit: '', unit_price: null, discount_percent: 0, vat_rate: 20 }); drawLines(); };
   d.querySelector('#iAddExp').onclick = () => { lines.push({ line_type: 'expense', account_id: null, description: '', quantity: 1, unit_price: null, discount_percent: 0, vat_rate: 20 }); drawLines(); };
-  d.querySelector('#iNewSup').onclick = () => d.querySelector('#newSupBox').classList.remove('hidden');
+  if (d.querySelector('#iNewSup')) d.querySelector('#iNewSup').onclick = () => d.querySelector('#newSupBox').classList.remove('hidden');
   const niOf = () => { const dim = unitInfo(d.querySelector('#niBase').value).dimension;
     d.querySelector('#niOf').innerHTML = S.ref.units.filter(u => u.dimension === dim).map(u => `<option ${u.code === d.querySelector('#niBase').value ? 'selected' : ''}>${u.code}</option>`).join(''); };
   niOf(); d.querySelector('#niBase').onchange = niOf;
@@ -1654,16 +1668,17 @@ async function invoiceForm(id, startType) {
       const r = await rpc('account_create', { p_company_id: S.company.company_id, p_parent_code: '320', p_name: v('#nsName'), p_code: null,
         p_partner: { legal_name: v('#nsName'), tax_office: v('#nsOffice'), tax_number: v('#nsTax'), phone: v('#nsPhone'), email: v('#nsMail'), address: v('#nsAddr'), notes: v('#nsNote'), payment_term_days: String(numIn(v('#nsDays')) ?? 30) } });
       await loadSuppliers();
-      d.querySelector('#iSup').innerHTML = '<option value="">Seçin…</option>' + SUPPLIERS.filter(s => s.is_active).map(s => `<option value="${s.id}" ${s.id === r.partner_id ? 'selected' : ''}>${pLabel(s.payable_account, s.legal_name, s.partner_code)}</option>`).join('');
+      d.querySelector('#iSup').innerHTML = supOptions(r.partner_id, 'payable');
       d.querySelector('#newSupBox').classList.add('hidden'); ACCT = []; toast(`Tedarikçi açıldı: ${r.partner_code}, hesap ${r.code}`);
     } catch (e) { msg(e.message, true); }
   };
   async function save() {
     const clean = lines.filter(l => l.line_type === 'stock' ? l.stock_item_id : (l.account_id || l.description));
     if (!clean.length) throw new Error('En az bir satır girin.');
-    return rpc('purchase_invoice_save', { p_company_id: S.company.company_id, p_id: inv ? inv.id : null, p_partner_id: num(d.querySelector('#iSup').value),
+    const [pid, link] = (d.querySelector('#iSup').value || ':').split(':'); if (!pid) throw new Error('Cari hesabı seçin.');
+    return rpc('purchase_doc_save', { p_company_id: S.company.company_id, p_id: inv ? inv.id : null, p_partner_id: Number(pid), p_partner_link: link, p_is_return: ret,
       p_invoice_number: d.querySelector('#iNo').value, p_invoice_date: d.querySelector('#iDate').value || null, p_due_date: d.querySelector('#iDue').value || null,
-      p_description: d.querySelector('#iDesc').value || null, p_hotel_id: null,
+      p_description: d.querySelector('#iDesc').value || null,
       p_lines: clean.map(l => ({ line_type: l.line_type, stock_item_id: l.stock_item_id, warehouse_id: l.warehouse_id, account_id: l.account_id, description: l.description,
         quantity: l.quantity, unit: l.unit, unit_price: l.unit_price || 0, discount_percent: l.discount_percent || 0, vat_rate: l.vat_rate })) });
   }
@@ -1677,7 +1692,7 @@ async function invoiceForm(id, startType) {
   d.querySelector('#iSaveDraft').onclick = async () => { if (!diffOk()) return; try { const nid = await save(); toast('Taslak kaydedildi'); loadPurchases(); invoiceForm(nid); } catch (e) { msg(e.message, true); } };
   d.querySelector('#iPost').onclick = async () => {
     if (!diffOk()) return;
-    if (!confirm('Fatura işlensin mi? Stoklar depolara girer, cari borç ve muhasebe fişi taslağı oluşur. İşlenen fatura değiştirilemez (hata olursa iptal talebi açılır).')) return;
+    if (ret ? !confirm('İade faturası işlensin mi? Mallar depodan düşer, cari borcunuz azalır ve muhasebe fişi oluşur.') : !confirm('Fatura işlensin mi? Stoklar depolara girer, cari borç ve muhasebe fişi taslağı oluşur. İşlenen fatura değiştirilemez (hata olursa iptal talebi açılır).')) return;
     try { const nid = await save(); const t = await rpc('purchase_invoice_post', { p_company_id: S.company.company_id, p_invoice_id: nid }); toast(t); loadPurchases(); loadStock(); invoiceForm(nid); }
     catch (e) { msg(e.message, true); }
   };
@@ -3144,6 +3159,12 @@ async function loadFinance() {
       <td>${t.status === 'cancelled' ? '<span class="tag">İptal</span>' : t.status === 'posted' ? fnRowAct('partner_transaction', t.id, t.transaction_date) : ''}</td></tr>`).join('')
       : '<tr><td colspan="10" class="empty">Bu tarih aralığında ödeme / tahsilat yok</td></tr>';
     fnBindCancel($('#fnPtBody'));
+    const cv = await rpc('partner_transfers_list', { p_company_id: S.company.company_id, ...fnRange() });
+    $('#ctBody').innerHTML = cv.length ? cv.map(t => `<tr><td>${fmtDate(t.date)}</td><td>${pLabel(t.debit_code, t.debit_name)}</td><td>${pLabel(t.credit_code, t.credit_name)}</td><td class="num">${tl(t.amount)}</td>
+      <td>${esc(t.document_number || '')}</td><td>${esc(t.description || '')}</td><td>${esc(t.entry_number || '')}</td>
+      <td>${S.ref.can_approve && monthOpen(t.date) ? `<button class="btn small link" data-ctdel="${t.id}" title="Virman ve muhasebe fişi silinir">sil</button>` : ''}</td></tr>`).join('') : '<tr><td colspan="8" class="empty">Bu tarih aralığında cari virman yok</td></tr>';
+    $('#ctBody').querySelectorAll('[data-ctdel]').forEach(b => b.onclick = async () => { const r = prompt('Virman ve muhasebe fişi silinecek. Silme nedeni (zorunlu):'); if (!r) return;
+      try { toast(await rpc('partner_transfer_delete', { p_company_id: S.company.company_id, p_id: Number(b.dataset.ctdel), p_reason: r })); loadFinance(); } catch (e) { toast(e.message, true); } });
   } else if (FN_TAB === 'personnel') {
     const pb = await rpc('personnel_balances', { p_company_id: S.company.company_id });
     $('#fnPersCards').innerHTML = pb.map(x => `<div class="kpi ${x.code !== '196' && Number(x.balance) > 0 ? 'warn' : ''}"><span>${esc(x.code)} · ${esc(x.title)}</span>
@@ -3290,6 +3311,44 @@ async function fnPartnerForm(type) {
     } catch (e) { m.className = 'msg err'; m.textContent = e.message; }
   };
 }
+/* Cari virman: iki cari hesap arasında aktarım (kasa/banka yok) */
+async function cariVirmanForm(pre) {
+  let A; try { A = await rpc('partner_accounts_list', { p_company_id: S.company.company_id }); } catch (e) { toast(e.message, true); return; }
+  const key = a => `${a.partner_id}:${a.link_type}`, find = v => A.find(a => key(a) === v);
+  const bal = a => { const b = Number(a.balance); return b < 0 ? `borcumuz ${tl(-b)}` : b > 0 ? `alacağımız ${tl(b)}` : 'bakiye 0'; };
+  const opts = sel => '<option value="">Seçin…</option>' + A.filter(a => a.is_active || Number(a.balance)).map(a => `<option value="${key(a)}" ${key(a) === sel ? 'selected' : ''}>${pLabel(a.account_code, a.partner_name)} (${bal(a)})</option>`).join('');
+  const p = pre || {};
+  const d = openDrawer(`<div class="drawer-head"><h2>Cari virman</h2><button class="btn" data-x>Kapat</button></div>
+    <div class="grid">
+      <div class="span2"><label>Borç yazılacak cari hesap (320'de borcumuz azalır)</label><select id="ctD">${opts(p.d)}</select></div>
+      <div class="span2"><label>Alacak yazılacak cari hesap (120'de alacağımız azalır)</label><select id="ctC">${opts(p.c)}</select></div>
+      <div><label>Tarih</label><input type="date" id="ctDate" value="${p.date || today()}"></div>
+      <div><label>Tutar (₺)</label><input id="ctAmt" style="text-align:right" value="${p.amt || ''}"></div>
+      <div><label>Belge no</label><input id="ctDoc" value="${esc(p.doc || '')}"></div>
+      <div class="span2"><label>Açıklama</label><input id="ctDesc" value="${esc(p.desc || '')}" placeholder="ör. komisyon faturası mahsubu"></div>
+    </div>
+    <div class="note" id="ctInfo"></div>
+    <div id="ctAddBox"></div>
+    <div class="note">Örnek: ETS'nin komisyon faturası 320 hesabına girildiyse, borç = ETS 320, alacak = ETS 120 seçin. 320'deki borç kapanır, ETS'den alacağınız komisyon kadar azalır. Kasa ve banka değişmez.</div>
+    <div class="footer-actions"><div class="msg" id="ctMsg"></div><button class="btn primary" id="ctSave">Kaydet</button></div>`);
+  d.querySelector('[data-x]').onclick = closeDrawer;
+  const v = x => d.querySelector(x).value, msg = t => { const m = d.querySelector('#ctMsg'); m.className = 'msg err'; m.textContent = t; };
+  const upd = () => { const a = find(v('#ctD')), b = find(v('#ctC')), amt = numIn(v('#ctAmt')) || 0;
+    const after = (x, s) => bal({ balance: Number(x.balance) + s * amt });
+    d.querySelector('#ctInfo').innerHTML = (a ? `${esc(a.account_code)}: ${bal(a)} → <b>${after(a, 1)}</b>` : '') + (a && b ? ' · ' : '') + (b ? `${esc(b.account_code)}: ${bal(b)} → <b>${after(b, -1)}</b>` : '');
+    const one = a || b, miss = one && ['payable', 'receivable'].find(k => !find(`${one.partner_id}:${k}`));
+    d.querySelector('#ctAddBox').innerHTML = miss ? `<button class="btn small" id="ctAdd">${esc(one.partner_name)} için ${miss === 'payable' ? '320 satıcı' : '120 alıcı'} hesabı aç</button>` : '';
+    if (miss) d.querySelector('#ctAdd').onclick = async () => { if (!confirm(`${one.partner_name} için ${miss === 'payable' ? '320.00.01' : '120.00.01'} altında hesap açılsın mı?`)) return;
+      try { toast('Hesap açıldı: ' + await rpc('partner_account_add', { p_company_id: S.company.company_id, p_partner_id: one.partner_id, p_link: miss })); ACCOUNTS = null;
+        const n = `${one.partner_id}:${miss}`; cariVirmanForm({ d: v('#ctD') || (miss === 'payable' ? n : ''), c: v('#ctC') || (miss === 'receivable' ? n : ''), date: v('#ctDate'), amt: v('#ctAmt'), doc: v('#ctDoc'), desc: v('#ctDesc') }); } catch (e) { msg(e.message); } }; };
+  ['#ctD', '#ctC', '#ctAmt'].forEach(x => d.querySelector(x).addEventListener('change', upd)); upd();
+  d.querySelector('#ctSave').onclick = async () => {
+    const a = find(v('#ctD')), b = find(v('#ctC')); if (!a || !b) return msg('Borç ve alacak yazılacak cari hesapların ikisini de seçin.');
+    try { toast(await rpc('partner_transfer_create', { p_company_id: S.company.company_id, p_date: v('#ctDate') || null, p_debit_partner_id: a.partner_id, p_debit_link: a.link_type, p_credit_partner_id: b.partner_id, p_credit_link: b.link_type,
+      p_amount: numIn(v('#ctAmt')), p_document_number: v('#ctDoc') || null, p_description: v('#ctDesc') || null })); closeDrawer(); loadFinance(); } catch (e) { msg(e.message); }
+  };
+}
+$('#ctNew').onclick = () => cariVirmanForm();
 function fnAccountForm() {
   const d = openDrawer(`<div class="drawer-head"><h2>Yeni kasa / banka hesabı</h2><button class="btn" data-x>Kapat</button></div>
     <div class="grid"><div><label>Tür</label><select id="naK">${Object.entries(TKIND).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
@@ -3801,6 +3860,7 @@ $('#purSearch').addEventListener('input', () => loadPurchases().catch(() => {}))
 ['ohSearch', 'ohWh', 'ohLow'].forEach(i => $('#' + i).addEventListener('input', () => loadOnHand().catch(e => toast(e.message, true))));
 $('#newPurBtn').onclick = () => invoiceForm(null);
 $('#newExpBtn').onclick = () => invoiceForm(null, 'expense');
+$('#newRetBtn').onclick = () => invoiceForm(null, 'return');
 $('#openingBtn').onclick = () => openingForm();
 $('#newTrfBtn').onclick = transferForm;
 $('#newIssueBtn').onclick = issueForm;
@@ -3855,7 +3915,7 @@ function printStockDoc(d) {
 }
 
 function printInvoice(inv) {
-  const body = printHead('Alış Faturası (Stok Giriş)', null, inv.invoice_number, inv.invoice_date) +
+  const body = printHead(inv.is_return ? 'Alış İade Faturası (Stok Çıkış)' : 'Alış Faturası (Stok Giriş)', null, inv.invoice_number, inv.invoice_date) +
     (inv.status === 'cancelled' ? '<div class="cancel">İPTAL EDİLDİ</div>' : '') +
     `<div class="meta"><div><span>Tedarikçi</span>${esc(inv.partner_name)}</div><div><span>Vade</span>${fmtDate(inv.due_date)}</div>
       <div><span>Muhasebe fişi</span>${esc(inv.journal_number || '–')}</div><div style="grid-column:span 3"><span>Açıklama</span>${esc(inv.description || '')}</div></div>
@@ -3965,17 +4025,17 @@ async function journalView(id) {
       <button class="btn" id="jCopy" title="Bu fişin satırlarıyla yeni bir taslak açar">Kopyala</button>
       ${draft && j.is_manual ? '<button class="btn" id="jDel">Sil</button><button class="btn" id="jEdit">Düzenle</button>' : ''}
       ${draft && j.source_type === 'opening' && j.can_post ? '<button class="btn" id="jEdit" title="Açılış fişine satır ekleyin / değiştirin (Yetkili)">Düzenle</button>' : ''}
-      ${posted && ['partner_transaction', 'treasury_movement'].includes(j.source_type) && !j.month_closed && j.can_reverse ? '<button class="btn" id="jUnSrc" title="Kasa/banka veya cari hareketi ile bu fiş birlikte silinir; doğrusunu Kasa & Banka ekranından yeniden girin">Fişi ve hareketi sil</button>' : ''}
+      ${posted && ['partner_transaction', 'treasury_movement', 'partner_transfer'].includes(j.source_type) && !j.month_closed && j.can_reverse ? '<button class="btn" id="jUnSrc" title="Kasa/banka veya cari hareketi ile bu fiş birlikte silinir; doğrusunu Kasa & Banka ekranından yeniden girin">Fişi ve hareketi sil</button>' : ''}
       ${posted && ['invoice', 'z_report', 'payroll', 'vat_close'].includes(j.source_type) && !j.month_closed && j.can_reverse ? '<button class="btn" id="jUnSrc" title="Fiş silinir, kaynak belge taslağa döner ve düzeltme ekranı açılır; yeniden kaydedince fiş yeniden kesilir">Fişi sil, belgeyi düzeltmeye aç</button>' : ''}
-      ${posted && !j.is_manual && !['journal_reversal', 'vat_close', 'partner_transaction', 'treasury_movement'].includes(j.source_type) ? '<button class="btn" id="jFixDoc" title="Bu fişin satırlarını ters çevirip yeni bir düzeltme fişi taslağı açar; doğru satırları ekleyip kesinleştirin">Düzeltme fişi aç</button>' : ''}
-      ${posted && !j.month_closed && !['partner_transaction', 'treasury_movement'].includes(j.source_type) ? '<button class="btn" id="jSupp" title="Bu fişe bağlı, aynı tarihli boş bir ek fiş açar (maliyet ilavesi, hesap aktarımı, yuvarlama…). Ana fiş değişmez.">Ek fiş aç</button>' : ''}
+      ${posted && !j.is_manual && !['journal_reversal', 'vat_close', 'partner_transaction', 'treasury_movement', 'partner_transfer'].includes(j.source_type) ? '<button class="btn" id="jFixDoc" title="Bu fişin satırlarını ters çevirip yeni bir düzeltme fişi taslağı açar; doğru satırları ekleyip kesinleştirin">Düzeltme fişi aç</button>' : ''}
+      ${posted && !j.month_closed && !['partner_transaction', 'treasury_movement', 'partner_transfer'].includes(j.source_type) ? '<button class="btn" id="jSupp" title="Bu fişe bağlı, aynı tarihli boş bir ek fiş açar (maliyet ilavesi, hesap aktarımı, yuvarlama…). Ana fiş değişmez.">Ek fiş aç</button>' : ''}
       ${posted && (j.is_manual || j.source_type === 'journal_reversal') && !j.month_closed && j.can_reverse ? '<button class="btn" id="jDel">Sil</button>' : ''}
       ${posted && j.is_manual && !j.reversed_by && !j.month_closed && j.can_reverse ? '<button class="btn" id="jUnpost" title="Aynı numarayla taslağa döner; düzeltip yeniden kesinleştirin">Taslağa al (düzenle)</button>' : ''}
       ${posted && j.is_manual && !j.reversed_by && j.month_closed && j.can_reverse ? '<button class="btn" id="jRev">Ters kayıt</button><button class="btn" id="jFix" title="Ters kaydı alır ve doğrusunu girmeniz için kopyasını açar">Düzelt</button>' : ''}
       ${draft && j.can_post ? '<button class="btn primary" id="jPost">Kesinleştir</button>' : ''}
       <button class="btn ${draft && j.can_post ? '' : 'primary'}" id="jPrint">Yazdır</button></div>
-    ${posted && ['partner_transaction', 'treasury_movement'].includes(j.source_type) ? '<div class="note">Bu fiş Kasa & Banka hareketinden (ödeme, tahsilat, para giriş/çıkışı, virman, personel ödemesi) otomatik oluştu. Hatalıysa "Fişi ve hareketi sil" deyin ve doğrusunu Kasa & Banka ekranından yeniden girin; düzeltme fişi kullanılmaz (Kasa & Banka ile muhasebe ayrışır).</div>' : ''}
-    ${posted && !j.is_manual && !['journal_reversal', 'partner_transaction', 'treasury_movement'].includes(j.source_type) ? '<div class="note">Bu fiş kaynak belgeden otomatik oluştu, kendisi değiştirilemez. Belge tamamen yanlışsa kaynak belgeden (fatura, sayım…) iptal talebi açın. Yalnız muhasebe tarafında küçük düzeltme (hesap değişikliği, maliyet aktarımı) gerekiyorsa "Düzeltme fişi aç" deyin: satırlar ters çevrilmiş yeni bir taslak açılır, gereksiz satırları silip doğrularını ekleyerek kesinleştirin.</div>' : ''}
+    ${posted && ['partner_transaction', 'treasury_movement', 'partner_transfer'].includes(j.source_type) ? '<div class="note">Bu fiş Kasa & Banka hareketinden (ödeme, tahsilat, para giriş/çıkışı, virman, personel ödemesi) otomatik oluştu. Hatalıysa "Fişi ve hareketi sil" deyin ve doğrusunu Kasa & Banka ekranından yeniden girin; düzeltme fişi kullanılmaz (Kasa & Banka ile muhasebe ayrışır).</div>' : ''}
+    ${posted && !j.is_manual && !['journal_reversal', 'partner_transaction', 'treasury_movement', 'partner_transfer'].includes(j.source_type) ? '<div class="note">Bu fiş kaynak belgeden otomatik oluştu, kendisi değiştirilemez. Belge tamamen yanlışsa kaynak belgeden (fatura, sayım…) iptal talebi açın. Yalnız muhasebe tarafında küçük düzeltme (hesap değişikliği, maliyet aktarımı) gerekiyorsa "Düzeltme fişi aç" deyin: satırlar ters çevrilmiş yeni bir taslak açılır, gereksiz satırları silip doğrularını ekleyerek kesinleştirin.</div>' : ''}
     ${draft && j.source_type === 'opening' ? '<div class="note">Açılış fişi: stok ve cari açılışları ile mizan yapıştırılınca kendiliğinden dolar. Yetkili "Düzenle" ile satır ekleyip değiştirebilir (değişiklik günlüğe yazılır).</div>' : ''}
     ${draft && !j.can_post ? '<div class="note">Taslak fişi Yetkili kesinleştirir.</div>' : ''}`);
   const msg = t => { const m = d.querySelector('#jMsg'); m.className = 'msg err'; m.textContent = t; };
@@ -3986,7 +4046,7 @@ async function journalView(id) {
   on('#jCopy', async () => { const nid = await rpc('journal_copy', { p_company_id: S.company.company_id, p_id: j.id, p_entry_date: today() }); toast('Kopya taslak açıldı'); loadJournals(); journalForm(nid); });
   on('#jEdit', async () => journalForm(j.id));
   on('#jUnSrc', async () => {
-    const kasa = ['partner_transaction', 'treasury_movement'].includes(j.source_type);
+    const kasa = ['partner_transaction', 'treasury_movement', 'partner_transfer'].includes(j.source_type);
     const r = prompt(kasa ? `Fiş ${j.entry_number} ve bağlı kasa/banka ya da cari hareketi silinecek.\nDoğrusunu Kasa & Banka ekranından yeniden girin.\n\nNeden (zorunlu):`
       : `Fiş ${j.entry_number} silinecek, kaynak belge taslağa dönecek (faturada stok hareketi de geri alınır).\nBelgeyi düzeltip yeniden kaydedince fiş yeniden kesilir; kaydetmezseniz panelde "açık kayıt" uyarısı çıkar.\n\nNeden (zorunlu):`);
     if (!r) return;
