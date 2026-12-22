@@ -52,6 +52,13 @@
   nav button:disabled{opacity:.45;cursor:default}
   header .right{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:13px}
   header select{width:auto;padding:5px 8px}
+  #gsBox{position:relative;flex:1;max-width:460px;min-width:180px}
+  #gsBox input{width:100%;padding:7px 12px}
+  #gsList{position:absolute;top:calc(100% + 4px);left:0;right:0;min-width:340px;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:0 10px 30px rgba(0,0,0,.16);max-height:70vh;overflow:auto;z-index:20}
+  #gsList .h{padding:8px 12px 3px;font-size:11.5px;color:var(--muted);font-weight:600}
+  #gsList .r{padding:7px 12px;cursor:pointer;display:flex;justify-content:space-between;gap:12px}
+  #gsList .r span{color:var(--muted);font-size:12px;white-space:nowrap}
+  #gsList .r.sel,#gsList .r:hover{background:var(--accent-soft)}
   main{padding:20px 22px;max-width:1400px;margin:0 auto}
   .toolbar{display:flex;gap:10px;align-items:center;margin-bottom:14px;flex-wrap:wrap}
   .toolbar input[type=search]{width:260px}
@@ -168,6 +175,7 @@
 <section id="app" class="hidden">
   <header>
     <div class="brand">Otel Finans &amp; Cost <span id="envTag" class="env-tag"></span><small id="companyName"></small></div>
+    <div id="gsBox"><input type="search" id="gsIn" autocomplete="off" placeholder="Ne yapmak istiyorsunuz? (fatura giriş, reçete, sayım…)  Ctrl+K" aria-label="Programda ara"><div id="gsList" class="hidden"></div></div>
     <nav id="mainNav">
       <button data-page="dashboard" class="active">Panel</button>
       <button data-page="purchases">Alış faturaları</button>
@@ -184,6 +192,7 @@
     <nav id="subNav" class="hidden">
       <button data-page="stock">Stok kartları</button>
       <button data-page="recipes">Reçeteler ve maliyet</button>
+      <button data-page="preps">Soslar ve hazırlıklar</button>
       <button data-page="transfers">Transfer</button>
       <button data-page="issues">Çıkış fişi</button>
       <button data-page="salesentry">Satış girişi</button>
@@ -210,7 +219,7 @@
         <input type="search" id="stockSearch" placeholder="Kod veya ad ara…">
         <select id="stockCatFilter"></select>
         <label class="chk"><input type="checkbox" id="stockInactive"> Pasifleri göster</label>
-        <label class="chk" title="Sos, şurup, hamur, marine gibi içeriği tanımlı kartlar"><input type="checkbox" id="stockPrep"> Yalnız hazırlıklar (sos vb.)</label>
+        <label class="chk" title="Soslar ve hazırlıklar kendi sayfasında durur; burada da görmek için işaretleyin"><input type="checkbox" id="stockPrep"> Sosları da göster</label>
         <div class="spacer"></div>
         <button class="btn" id="whBtn">Depolar</button>
         <button class="btn" id="unitsBtn">Birimler</button>
@@ -232,6 +241,21 @@
         </div>
       </div>
       <div class="note">Maliyetler seçili dönemin ağırlıklı ortalamasıdır, temel birim başına (kg, lt, adet).</div>
+    </div>
+
+    <!-- Soslar ve hazırlıklar -->
+    <div id="page-preps" class="hidden">
+      <div class="toolbar">
+        <input type="search" id="prSearch" placeholder="Sos / hazırlık veya malzeme ara…">
+        <label class="chk"><input type="checkbox" id="prInactive"> Pasifleri göster</label>
+        <div class="spacer"></div>
+        <button class="btn primary" id="newPrepBtn">+ Yeni sos / hazırlık</button>
+      </div>
+      <div class="tablewrap"><table>
+        <thead><tr><th>Sos / hazırlık</th><th>İçindekiler</th><th class="num">Çıkan miktar</th><th class="num">Birim maliyet</th><th>Kullanıldığı reçeteler</th><th>Durum</th></tr></thead>
+        <tbody id="prBody"></tbody>
+      </table></div>
+      <div class="note">Sos, şurup, hamur, marine gibi kendi hazırladıklarınız. Satın alınmaz, kendi stoğu tutulmaz; satışta ve sayımda malzemelerine dağılır. Satıra tıklayınca içeriği açılır ve değiştirilir. Reçetede malzeme listesinin en üstünde ayrı başlıkta görünürler.</div>
     </div>
 
     <!-- Reçeteler -->
@@ -390,7 +414,7 @@
       <div id="fnTreasury">
         <div class="kpis" id="fnCards"></div>
         <div class="footer-actions" style="justify-content:flex-start">
-          <button class="btn primary" data-tm="transfer">+ Virman / POS → banka</button>
+          <button class="btn primary" data-tm="transfer">+ Kasa / banka virmanı (POS → banka)</button>
           <button class="btn" data-tm="expense">+ Para çıkışı (masraf, vergi, kira…)</button>
           <button class="btn" data-tm="income">+ Para girişi</button>
           <button class="btn" id="fnNewAcc">+ Yeni kasa / banka hesabı</button>
@@ -403,7 +427,7 @@
         <div class="footer-actions" style="justify-content:flex-start">
           <button class="btn primary" data-pt="payment">+ Tedarikçiye ödeme</button>
           <button class="btn primary" data-pt="receipt">+ Müşteriden tahsilat</button>
-          <button class="btn" id="ctNew" title="İki cari hesap arasında (ör. 320 → 120) kasa ve banka kullanmadan aktarım">+ Cari virman</button>
+          <button class="btn" id="ctNew" title="İki cari hesap arasında (ör. 320 → 120) kasa ve banka kullanmadan aktarım">⇄ Cari virman (iki cari arasında)</button>
         </div>
         <div class="tablewrap"><table><thead><tr><th>Tarih</th><th>İşlem</th><th>Cari</th><th>Kasa / banka</th><th class="num">Tutar</th><th>Belge no</th><th>Vade</th><th>Açıklama</th><th>Fiş</th><th></th></tr></thead><tbody id="fnPtBody"></tbody></table></div>
         <h3>Cari virmanlar</h3>
@@ -446,7 +470,7 @@
       <div id="fnBalances" class="hidden">
         <div class="toolbar"><select id="fnBalType" style="width:auto"><option value="supplier">Tedarikçiler</option><option value="customer">Müşteriler</option><option value="">Tümü</option></select>
           <input id="fnBalSearch" placeholder="Cari ara…" style="width:220px"><label class="chk"><input type="checkbox" id="fnBalNz" checked> Bakiyesi olanlar</label>
-          <div class="spacer"></div><button class="btn" id="fnBalXls">Excel</button></div>
+          <div class="spacer"></div><button class="btn primary" id="ctNew2">⇄ Cari virman (iki cari arasında)</button><button class="btn" id="fnBalXls">Excel</button></div>
         <div class="tablewrap"><table><thead><tr><th>Kod</th><th>Cari</th><th class="num">Borç</th><th class="num">Alacak</th><th class="num">Bakiye</th><th class="num">Vadesi gelmemiş</th><th class="num">0–30 gün</th><th class="num">31–60</th><th class="num">61–90</th><th class="num">90+</th></tr></thead><tbody id="fnBalBody"></tbody><tfoot id="fnBalFoot"></tfoot></table></div>
         <div class="note">Bakiye: borç − alacak. Eksi bakiye = biz borçluyuz (tedarikçi), artı = cari bize borçlu (müşteri). Vade dilimleri bugün itibarıyla, en eski fatura önce kapanır. Satıra tıklayınca cari ekstresi açılır.</div>
       </div>
@@ -899,7 +923,7 @@ $('#periodSel').addEventListener('change', async e => { S.period = Number(e.targ
   if (!$('#page-counts').classList.contains('hidden')) loadCounts().catch(e => toast(e.message, true));
   if (!$('#page-consumption').classList.contains('hidden')) loadConsumption().catch(e => toast(e.message, true)); });
 
-const STOCK_PAGES = ['stock', 'recipes', 'transfers', 'issues', 'salesentry', 'onhand', 'stockledger', 'counts', 'countdiff', 'consumption', 'costreport', 'prices'];
+const STOCK_PAGES = ['stock', 'recipes', 'preps', 'transfers', 'issues', 'salesentry', 'onhand', 'stockledger', 'counts', 'countdiff', 'consumption', 'costreport', 'prices'];
 let lastStockPage = 'stock';
 $('#mainNav button[data-group=stock]').addEventListener('click', () => showPage(lastStockPage));
 document.querySelectorAll('nav button[data-page]').forEach(b => b.addEventListener('click', () => showPage(b.dataset.page)));
@@ -909,10 +933,109 @@ function showPage(page) {
   document.querySelectorAll('nav button').forEach(x => x.classList.remove('active')); b.classList.add('active');
   if (inStock) $('#mainNav button[data-group=stock]').classList.add('active');
   $('#subNav').classList.toggle('hidden', !inStock);
-  ['dashboard', 'stock', 'recipes', 'purchases', 'sales', 'zreports', 'payroll', 'finance', 'closing', 'transfers', 'issues', 'salesentry', 'onhand', 'journals', 'counts', 'countdiff', 'consumption', 'costreport', 'stockledger', 'accounts', 'reports', 'prices'].forEach(p => $('#page-' + p).classList.toggle('hidden', p !== b.dataset.page));
-  const loaders = { dashboard: loadDashboard, purchases: loadPurchases, sales: loadSales, zreports: loadZReports, payroll: loadPayroll, finance: loadFinance, closing: loadClosing, transfers: () => loadDocs('transfer'), issues: () => loadDocs('cikis'), salesentry: loadSalesEntries, onhand: loadOnHand, journals: loadJournals, counts: loadCounts, countdiff: loadCountDiff, consumption: loadConsumption, costreport: loadCostReport, stockledger: loadStockLedger, accounts: loadAccountsPage, reports: loadReports, prices: loadPrices };
-  if (loaders[b.dataset.page]) loaders[b.dataset.page]().catch(e => toast(e.message, true));
+  ['dashboard', 'stock', 'recipes', 'preps', 'purchases', 'sales', 'zreports', 'payroll', 'finance', 'closing', 'transfers', 'issues', 'salesentry', 'onhand', 'journals', 'counts', 'countdiff', 'consumption', 'costreport', 'stockledger', 'accounts', 'reports', 'prices'].forEach(p => $('#page-' + p).classList.toggle('hidden', p !== b.dataset.page));
+  const loaders = { dashboard: loadDashboard, preps: loadPreps, purchases: loadPurchases, sales: loadSales, zreports: loadZReports, payroll: loadPayroll, finance: loadFinance, closing: loadClosing, transfers: () => loadDocs('transfer'), issues: () => loadDocs('cikis'), salesentry: loadSalesEntries, onhand: loadOnHand, journals: loadJournals, counts: loadCounts, countdiff: loadCountDiff, consumption: loadConsumption, costreport: loadCostReport, stockledger: loadStockLedger, accounts: loadAccountsPage, reports: loadReports, prices: loadPrices };
+  return loaders[b.dataset.page] ? loaders[b.dataset.page]().catch(e => toast(e.message, true)) : Promise.resolve();
 }
+
+/* ============ ÜST ARAMA: işlem, reçete, sos, stok kartı, cari ============
+   Bilgisayardaki listelerde arar; yazarken sunucuya istek gitmez. */
+const GS = { rows: [], sel: 0, partners: null, ready: null };
+const gsNorm = t => String(t).toLocaleLowerCase('tr').replace(/ı/g, 'i').replace(/ş/g, 's').replace(/ğ/g, 'g').replace(/ü/g, 'u').replace(/ö/g, 'o').replace(/ç/g, 'c').replace(/[âîû]/g, x => ({ 'â': 'a', 'î': 'i', 'û': 'u' })[x]);
+// [başlık, sayfa, aranan sözcükler, sekme seçici, düğme seçici]
+const GS_ACT = [
+  ['Alış faturaları', 'purchases', 'fatura giriş girişi listesi gelen tedarikçi'],
+  ['Yeni alış faturası gir', 'purchases', 'fatura giriş girişi ekle mal alım', '', '#newPurBtn'],
+  ['Gider faturası gir', 'purchases', 'fatura giriş girişi elektrik su telefon kira komisyon masraf', '', '#newExpBtn'],
+  ['İade faturası kes', 'purchases', 'fatura iade giriş depozito geri', '', '#newRetBtn'],
+  ['Açılış stoğu', 'purchases', 'devir ilk stok giriş', '', '#openingBtn'],
+  ['Satış faturaları', 'sales', 'fatura kesilen müşteri'],
+  ['Konaklama faturası kes', 'sales', 'fatura giriş satış oda yeni', '', '#newSalAccBtn'],
+  ['Restoran / bar faturası kes', 'sales', 'fatura giriş satış yeni', '', '#newSalRestBtn'],
+  ['Reçeteler ve maliyet', 'recipes', 'ürün menü gramaj porsiyon'],
+  ['Yeni ürün ve reçete', 'recipes', 'ekle tanımla menü', '', '#newProdBtn'],
+  ['Soslar ve hazırlıklar', 'preps', 'sos şurup hamur marine yarı mamul'],
+  ['Yeni sos / hazırlık', 'preps', 'ekle tanımla şurup hamur marine', '', '#newPrepBtn'],
+  ['Stok kartları', 'stock', 'malzeme ürün kalem'],
+  ['Yeni stok kartı', 'stock', 'malzeme kalem ekle aç', '', '#newItemBtn'],
+  ['Ay sonu sayımı', 'counts', 'sayımlar envanter depo'],
+  ['Yeni sayım başlat', 'counts', 'sayımlar envanter ekle', '', '#newCntBtn'],
+  ['Sayım farkları', 'countdiff', 'eksik fazla fire'],
+  ['Anlık stok', 'onhand', 'eldeki miktar depo mevcut'],
+  ['Stok mizanı', 'stockledger', 'hareket giriş çıkış'],
+  ['Depolar arası transfer', 'transfers', 'sevk depo'],
+  ['Çıkış fişi', 'issues', 'fire zayi personel yemeği ikram'],
+  ['Satış girişi', 'salesentry', 'adisyon pos satılan ürün'],
+  ['Tüketim raporu', 'consumption', 'kullanım'],
+  ['Cost raporu', 'costreport', 'maliyet food beverage'],
+  ['Alış fiyatları', 'prices', 'son fiyat zam'],
+  ['Z raporları', 'zreports', 'yazarkasa günlük gelir'],
+  ['Yeni Z raporu', 'zreports', 'yazarkasa giriş ekle', '', '#newZBtn'],
+  ['Cari virman (iki cari arasında)', 'finance', 'hesap 320 120 aktarma mahsup', '[data-fntab=partner]', '#ctNew'],
+  ['Kasa / banka virmanı (POS → banka)', 'finance', 'hesap aktarma para', '[data-fntab=treasury]', '[data-tm=transfer]'],
+  ['Kasa ve bankalar', 'finance', 'hesap bakiye para', '[data-fntab=treasury]'],
+  ['Tedarikçiye ödeme', 'finance', 'cari havale eft öde', '[data-fntab=partner]', '[data-pt=payment]'],
+  ['Müşteriden tahsilat', 'finance', 'cari havale eft', '[data-fntab=partner]', '[data-pt=receipt]'],
+  ['Cari hesaplar ve ekstre', 'finance', 'borç alacak bakiye tedarikçi müşteri firma', '[data-fntab=balances]'],
+  ['Personel ödemeleri', 'finance', 'maaş avans icra', '[data-fntab=personnel]'],
+  ['Çek / senet', 'finance', 'vade', '[data-fntab=cheques]'],
+  ['Kira / stopaj', 'finance', 'kiralar', '[data-fntab=rents]'],
+  ['Hesap planı', 'accounts', 'muhasebe hesap kodu'],
+  ['Muhasebe fişleri', 'journals', 'yevmiye mahsup'],
+  ['Yeni muhasebe fişi', 'journals', 'yevmiye mahsup giriş ekle', '', '#newJBtn'],
+  ['Mizan', 'reports', 'rapor muhasebe', '#rpTabs [data-t=tb]'],
+  ['Gelir tablosu', 'reports', 'rapor kar zarar', '#rpTabs [data-t=is]'],
+  ['Bilanço', 'reports', 'rapor', '#rpTabs [data-t=bs]'],
+  ['Hesap ekstresi', 'reports', 'rapor muavin', '#rpTabs [data-t=led]'],
+  ['Personel ve bordro', 'payroll', 'maaş sgk çalışan'],
+  ['Ay kapanışı', 'closing', 'dönem kapat', '[data-cltab=month]'],
+  ['Açılış bakiyeleri', 'closing', 'dönem devir yıl', '[data-cltab=year]'],
+  ['Vergi (KDV / konaklama)', 'closing', 'beyanname', '[data-cltab=vat]'],
+  ['Yedekleme', 'closing', 'yedek al', '[data-cltab=backup]'],
+  ['Panel (ana sayfa)', 'dashboard', 'özet']
+].map(a => ({ t: a[0], page: a[1], key: gsNorm(a[0] + ' ' + a[2]), title: gsNorm(a[0]), tab: a[3], btn: a[4] }));
+const gsNav = p => document.querySelector(`nav button[data-page="${p}"]`);
+const gsCan = p => { const b = gsNav(p); return b && !b.disabled && !b.classList.contains('hidden') && b.style.display !== 'none'; };
+async function gsGo(a) {
+  await showPage(a.page);
+  if (a.tab) document.querySelector(a.tab).click();
+  if (a.btn) { const b = document.querySelector(a.btn); if (b && !b.disabled && b.offsetParent) b.click(); else toast('Bu işlem için yetkiniz yok; sayfası açıldı.', true); }
+}
+function gsPrepare() { // yalnız ilk tıklamada, eksik liste varsa bir kez
+  if (GS.ready || !S.company) return; const c = S.company.company_id;
+  GS.ready = Promise.allSettled([
+    S.items && S.items.length ? 0 : loadStock(), S.products && S.products.length ? 0 : loadRecipes(),
+    gsCan('finance') ? rpc('partner_accounts_list', { p_company_id: c }).then(r => { const m = new Map(); (r || []).forEach(x => { if (!m.has(x.partner_id)) m.set(x.partner_id, { partner_id: x.partner_id, partner_name: x.partner_name, partner_code: x.account_code }); }); GS.partners = [...m.values()]; }) : 0
+  ]).then(() => gsDraw());
+}
+function gsDraw() {
+  const box = $('#gsList'), words = gsNorm($('#gsIn').value).split(/\s+/).filter(Boolean);
+  if (!words.length) { box.classList.add('hidden'); GS.rows = []; return; }
+  const hit = k => words.every(w => k.includes(w)), first = (a, b) => (gsNorm(b.t).startsWith(words[0]) - gsNorm(a.t).startsWith(words[0])) || a.t.localeCompare(b.t, 'tr');
+  const pick = (list, map, n, kind) => { const all = list.map(map).filter(x => hit(gsNorm(x.t + ' ' + (x.c || '') + ' ' + kind))).sort(first), r = all.slice(0, n); r.more = all.length - r.length; return r; };
+  const groups = [
+    ['İŞLEMLER VE SAYFALAR', GS_ACT.filter(a => gsCan(a.page) && hit(a.key)).map(a => ({ t: a.t, c: a.btn ? 'işlem' : 'sayfa', s: words.filter(w => a.title.includes(w)).length, go: () => gsGo(a) })).sort((a, b) => b.s - a.s).slice(0, 8)],
+    ['REÇETELER', !gsCan('recipes') ? [] : pick((S.products || []).filter(p => p.is_active), p => ({ t: p.product_name, c: p.product_code, go: async () => { await showPage('recipes'); recipeForm(p.product_id); } }), 8, 'reçeteler')],
+    ['SOSLAR VE HAZIRLIKLAR', !gsCan('preps') ? [] : pick((S.items || []).filter(i => i.is_active && i.semi_finished_mode), i => ({ t: i.item_name, c: i.item_code, go: async () => { await showPage('preps'); itemForm(S.items.find(x => x.id === i.id)); } }), 8, 'soslar hazırlıklar')],
+    ['STOK KARTLARI', !gsCan('stock') ? [] : pick((S.items || []).filter(i => i.is_active && !i.semi_finished_mode), i => ({ t: i.item_name, c: i.item_code, go: async () => { await showPage('stock'); itemForm(S.items.find(x => x.id === i.id)); } }), 8, 'stok kartları')],
+    ['CARİLER (EKSTRE)', pick(GS.partners || [], p => ({ t: p.partner_name, c: p.partner_code, go: async () => { await showPage('finance'); document.querySelector('[data-fntab=balances]').click(); partnerStatementView(p); } }), 6, 'cari hesaplar ekstreler')]
+  ].filter(g => g[1].length);
+  GS.rows = groups.flatMap(g => g[1]); GS.sel = 0; let n = 0;
+  box.innerHTML = groups.map(g => `<div class="h">${g[0]}</div>` + g[1].map(r => `<div class="r ${n === 0 ? 'sel' : ''}" data-n="${n++}"><b style="font-weight:500">${esc(r.t)}</b><span>${esc(r.c || '')}</span></div>`).join('') + (g[1].more > 0 ? `<div class="h" style="font-weight:400;padding-bottom:6px">+ ${g[1].more} kayıt daha; adını yazmaya devam edin</div>` : '')).join('') || '<div class="h" style="padding:12px">Sonuç yok. Başka bir sözcük deneyin.</div>';
+  box.classList.remove('hidden');
+  box.querySelectorAll('.r').forEach(x => x.onmousedown = e => { e.preventDefault(); gsRun(Number(x.dataset.n)); });
+}
+function gsRun(n) { const r = GS.rows[n]; if (!r) return; $('#gsIn').value = ''; $('#gsList').classList.add('hidden'); $('#gsIn').blur(); GS.rows = []; Promise.resolve(r.go()).catch(e => toast(e.message, true)); }
+$('#gsIn').addEventListener('focus', () => { gsPrepare(); gsDraw(); });
+$('#gsIn').addEventListener('input', gsDraw);
+$('#gsIn').addEventListener('blur', () => $('#gsList').classList.add('hidden'));
+$('#gsIn').addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); gsRun(GS.sel); }
+  else if (e.key === 'Escape') { $('#gsIn').value = ''; $('#gsIn').blur(); }
+  else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && GS.rows.length) { e.preventDefault(); GS.sel = (GS.sel + (e.key === 'ArrowDown' ? 1 : -1) + GS.rows.length) % GS.rows.length;
+    $('#gsList').querySelectorAll('.r').forEach((x, i) => { x.classList.toggle('sel', i === GS.sel); if (i === GS.sel) x.scrollIntoView({ block: 'nearest' }); }); }
+});
+document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && !$('#app').classList.contains('hidden') && !$('#overlayHost').innerHTML) { e.preventDefault(); $('#gsIn').focus(); $('#gsIn').select(); } });
 
 function fillFilters() {
   $('#slWh').innerHTML = '<option value="">Tüm depolar</option>' + S.ref.warehouses.map(w => `<option value="${w.id}">${esc(w.name)}</option>`).join('');
@@ -934,10 +1057,10 @@ async function loadStock() {
 const STOCK_SEL = new Set();
 function renderCatTree() {
   const cat = $('#stockCatFilter').value, inact = $('#stockInactive').checked;
-  const cnt = id => S.items.filter(i => (inact || i.is_active) && catDescendants(id).has(i.category_id)).length;
+  const cnt = id => S.items.filter(i => ($('#stockPrep').checked || !i.semi_finished_mode) && (inact || i.is_active) && catDescendants(id).has(i.category_id)).length;
   const tops = S.ref.categories.filter(c => !c.parent_id);
-  const none = S.items.filter(i => (inact || i.is_active) && !i.category_id).length;
-  $('#catTree').innerHTML = `<div data-c="" class="top ${!cat ? 'sel' : ''}">Tüm kalemler <span class="n">${S.items.filter(i => inact || i.is_active).length}</span></div>` +
+  const none = S.items.filter(i => ($('#stockPrep').checked || !i.semi_finished_mode) && (inact || i.is_active) && !i.category_id).length;
+  $('#catTree').innerHTML = `<div data-c="" class="top ${!cat ? 'sel' : ''}">Tüm kalemler <span class="n">${S.items.filter(i => ($('#stockPrep').checked || !i.semi_finished_mode) && (inact || i.is_active)).length}</span></div>` +
     tops.map(t => `<div data-c="${t.id}" class="top ${cat == t.id ? 'sel' : ''}">${esc(t.name)} <span class="n">${cnt(t.id)}</span></div>` +
       S.ref.categories.filter(c => c.parent_id === t.id).map(c => `<div data-c="${c.id}" class="sub ${cat == c.id ? 'sel' : ''}">${esc(c.name)} <span class="n">${cnt(c.id)}</span></div>`).join('')).join('') +
     (none ? `<div data-c="none" class="top ${cat === 'none' ? 'sel' : ''}" style="color:#b9770e">Kategorisiz <span class="n">${none}</span></div>` : '');
@@ -949,7 +1072,7 @@ function renderStock() {
   const q = $('#stockSearch').value.toLocaleLowerCase('tr'), cat = $('#stockCatFilter').value, inact = $('#stockInactive').checked;
   const catSet = cat && cat !== 'none' ? catDescendants(Number(cat)) : null;
   const prep = $('#stockPrep').checked;
-  const rows = S.items.filter(i => (inact || i.is_active) && (!prep || i.semi_finished_mode) && (cat === 'none' ? !i.category_id : (!catSet || catSet.has(i.category_id))) &&
+  const rows = S.items.filter(i => (inact || i.is_active) && (prep || !i.semi_finished_mode) && (cat === 'none' ? !i.category_id : (!catSet || catSet.has(i.category_id))) &&
     (!q || (i.item_code + ' ' + i.item_name).toLocaleLowerCase('tr').includes(q)));
   $('#stockBody').innerHTML = rows.length ? rows.map(i => `
     <tr class="click ${i.is_active ? '' : 'inactive'}" data-id="${i.id}">
@@ -1054,7 +1177,7 @@ async function catForm() {
     catch (e) { tpl.disabled = false; msg(e.message, true); } };
 }
 
-function itemForm(it) {
+function itemForm(it, prepNew) {
   const isNew = !it;
   it = it || { item_name: '', item_code: '', category_id: null, base_unit: 'kg', minimum_stock: 0, is_active: true, units: [] };
   const d = openDrawer(`
@@ -1110,7 +1233,7 @@ function itemForm(it) {
     } catch (e) { m.className = 'msg err'; m.textContent = e.message; }
   };
   if (!isNew) {
-    semiBox(d, it);
+    semiBox(d, it, prepNew);
     d.querySelector('#fDel').onclick = async () => { if (!confirm(`${it.item_name} silinsin mi? Hareketi, faturası, sayımı ya da reçetesi varsa silinmez.`)) return;
       try { toast(await rpc('stock_item_delete', { p_company_id: S.company.company_id, p_id: it.id })); closeDrawer(); await loadStock(); }
       catch (e) { const m = d.querySelector('#fMsg'); m.className = 'msg err'; m.textContent = e.message; } };
@@ -1126,8 +1249,47 @@ function itemForm(it) {
   }
 }
 
+/* ============ SOSLAR VE HAZIRLIKLAR ============ */
+const PREP = {};
+async function loadPreps() {
+  await loadStock();
+  const list = S.items.filter(i => i.semi_finished_mode);
+  await Promise.all(list.map(async i => { try { PREP[i.id] = await rpc('semi_recipe_detail', { p_company_id: S.company.company_id, p_stock_item_id: i.id }); } catch (e) { PREP[i.id] = null; } }));
+  renderPreps();
+}
+function renderPreps() {
+  const q = $('#prSearch').value.toLocaleLowerCase('tr'), inact = $('#prInactive').checked;
+  const name = id => (S.items.find(i => i.id === id) || {}).item_name || '?';
+  const ing = i => { const r = PREP[i.id] && PREP[i.id].recipe; return r ? r.lines.map(l => `${name(l.stock_item_id)} ${nf(l.quantity, Number(l.quantity) % 1 ? 2 : 0)} ${unitName(l.unit)}`) : []; };
+  const rows = S.items.filter(i => i.semi_finished_mode && (inact || i.is_active) && (!q || (i.item_code + ' ' + i.item_name + ' ' + ing(i).join(' ')).toLocaleLowerCase('tr').includes(q))).sort((a, b) => a.item_name.localeCompare(b.item_name, 'tr'));
+  $('#prBody').innerHTML = rows.length ? rows.map(i => { const d = PREP[i.id], r = d && d.recipe, L = ing(i);
+    return `<tr class="click ${i.is_active ? '' : 'inactive'}" data-id="${i.id}"><td><b>${esc(i.item_name)}</b><div class="muted" style="font-size:12px">${esc(i.item_code)}</div></td>
+      <td>${L.length ? L.map(esc).join(', ') : '<span class="tag warn">içerik yok</span>'}</td><td class="num">${r ? nf(r.yield, Number(r.yield) % 1 ? 2 : 0) + ' ' + esc(i.base_unit) : '–'}</td>
+      <td class="num">${i.avg_cost === null ? '<span class="muted">alış yok</span>' : tl(i.avg_cost) + ' /' + esc(i.base_unit)}</td>
+      <td>${d && d.used_in.length ? d.used_in.map(esc).join(', ') : '<span class="muted">kullanılmıyor</span>'}</td><td>${i.is_active ? '<span class="tag ok">Aktif</span>' : '<span class="tag">Pasif</span>'}</td></tr>`; }).join('')
+    : '<tr><td colspan="6" class="empty">Kayıt yok. "+ Yeni sos / hazırlık" ile ekleyin.</td></tr>';
+  $('#prBody').querySelectorAll('tr[data-id]').forEach(tr => tr.onclick = () => itemForm(S.items.find(i => i.id === Number(tr.dataset.id))));
+}
+['prSearch', 'prInactive'].forEach(id => $('#' + id).addEventListener('input', renderPreps));
+$('#newPrepBtn').onclick = () => {
+  if (!S.ref.can_activate_recipe) { toast('Hazırlık içeriği tanımlama yetkiniz yok.', true); return; }
+  const last = S.items.find(i => i.semi_finished_mode);
+  const d = openDrawer(`<div class="drawer-head"><h2>Yeni sos / hazırlık</h2><button class="btn" data-x>Kapat</button></div>
+    <div class="grid two"><div class="span2"><label>Ad</label><input id="npName" placeholder="ör. Domates sos (mutfak), Pizza hamuru, Tavuk marine"></div>
+      <div><label>Ölçü birimi</label><select id="npBase"><option value="lt">litre (sıvı sos, şurup)</option><option value="kg">kilogram (hamur, püre, harç)</option><option value="adet">adet (köfte, börek)</option></select></div>
+      <div><label>Kategori</label><select id="npCat">${catOptions(last ? last.category_id : null)}</select></div></div>
+    <div class="note">Kaydedince içerik (malzeme ve gramaj) bölümü açılır.</div>
+    <div class="footer-actions"><div class="msg" id="npMsg"></div><button class="btn primary" id="npSave">Kaydet ve içeriği yaz</button></div>`, true);
+  d.querySelector('[data-x]').onclick = closeDrawer; d.querySelector('#npName').focus();
+  d.querySelector('#npSave').onclick = async () => { const nm = d.querySelector('#npName').value.trim(), m = d.querySelector('#npMsg'), err = t => { m.className = 'msg err'; m.textContent = t; };
+    if (nm.length < 2) return err('Adını yazın.');
+    if (S.items.some(i => i.item_name.toLocaleLowerCase('tr') === nm.toLocaleLowerCase('tr'))) return err('Bu adla bir kart zaten var.');
+    try { const id = await rpc('stock_item_save', { p_company_id: S.company.company_id, p_id: null, p_item_name: nm, p_category_id: num(d.querySelector('#npCat').value), p_base_unit: d.querySelector('#npBase').value, p_item_code: null, p_minimum_stock: 0, p_is_active: true });
+      await loadStock(); itemForm(S.items.find(i => i.id === id), true); } catch (e) { err(e.message); } };
+};
+
 /* Bar / mutfak hazırlığı (sos, şurup…): içerik düzenleme */
-async function semiBox(d, it) {
+async function semiBox(d, it, open) {
   const box = d.querySelector('#semiBox'), can = S.ref.can_activate_recipe;
   let det;
   try { det = await rpc('semi_recipe_detail', { p_company_id: S.company.company_id, p_stock_item_id: it.id }); }
@@ -1136,6 +1298,7 @@ async function semiBox(d, it) {
   if (!det.mode) {
     box.innerHTML = `<h3>Hazırlık içeriği</h3><div class="note">Bu kalemi kendiniz hazırlıyorsanız (sos, şurup, karışım) içeriğini yazabilirsiniz; satışta stoktan bu kalem değil malzemeleri düşer.</div><button class="btn small" id="smOpen">İçerik tanımla</button>`;
     box.querySelector('#smOpen').onclick = () => { d.classList.remove('narrow'); edit(); };
+    if (open) { box.querySelector('#smOpen').click(); box.scrollIntoView(); }
     return;
   }
   edit();
@@ -1159,7 +1322,7 @@ async function semiBox(d, it) {
     const draw = () => {
       const body = box.querySelector('#smBody');
       body.innerHTML = lines.map((l, n) => { const m = S.items.find(i => i.id === l.stock_item_id), b = m ? toBase(m, l.quantity, l.unit) : null, c = b === null || m.avg_cost === null ? null : b / (1 - (l.waste_percent || 0) / 100) * m.avg_cost;
-        return `<tr data-i="${n}"><td><select data-f="item"><option value="">Seçin…</option>${items.filter(i => i.is_active || i.id === l.stock_item_id).map(i => `<option value="${i.id}" ${i.id === l.stock_item_id ? 'selected' : ''}>${esc(i.item_name)} (${esc(i.base_unit)})${i.is_active ? '' : ' (pasif)'}</option>`).join('')}</select></td>
+        return `<tr data-i="${n}"><td><select data-f="item"><option value="">Seçin…</option>${ingOptions(items, l.stock_item_id)}</select></td>
           <td class="num"><input class="w-qty" data-f="qty" style="text-align:right" value="${plain(l.quantity)}"></td>
           <td><select class="w-unit" data-f="unit">${unitsForItem(m).map(u => `<option value="${u}" ${u === l.unit ? 'selected' : ''}>${esc(unitName(u))}</option>`).join('')}</select></td>
           <td class="num"><input class="w-waste" data-f="waste" style="text-align:right" value="${plain(l.waste_percent)}"></td>
@@ -1176,7 +1339,7 @@ async function semiBox(d, it) {
     y.addEventListener('input', total); draw();
     if (!can) return;
     const msg = t => { const m = box.querySelector('#smMsg'); m.className = 'msg err'; m.textContent = t; };
-    const again = async t => { toast(t); await loadStock(); itemForm(S.items.find(i => i.id === it.id)); };
+    const again = async t => { toast(t); await loadStock(); if (!$('#page-preps').classList.contains('hidden')) loadPreps(); itemForm(S.items.find(i => i.id === it.id)); };
     box.querySelector('#smAdd').onclick = () => { lines.push({ stock_item_id: null, quantity: null, unit: '', waste_percent: 0 }); draw(); };
     box.querySelector('#smSave').onclick = async () => {
       const clean = lines.filter(l => l.stock_item_id);
@@ -1223,6 +1386,11 @@ function renderRecipes() {
 }
 $('#newProdBtn').addEventListener('click', () => recipeForm(null));
 
+function ingOptions(list, sel) {
+  const o = i => `<option value="${i.id}" ${i.id === sel ? 'selected' : ''}>${esc(i.item_name)} (${esc(i.base_unit)})${i.is_active ? '' : ' (pasif)'}</option>`;
+  const a = list.filter(i => i.is_active || i.id === sel), p = a.filter(i => i.semi_finished_mode), m = a.filter(i => !i.semi_finished_mode);
+  return (p.length ? `<optgroup label="SOSLAR VE HAZIRLIKLAR">${p.map(o).join('')}</optgroup>` : '') + `<optgroup label="STOK KARTLARI">${m.map(o).join('')}</optgroup>`;
+}
 async function recipeForm(productId) {
   let det = null;
   try { if (productId) det = await rpc('recipe_detail', { p_company_id: S.company.company_id, p_product_id: productId, p_period_id: S.period }); }
@@ -1281,7 +1449,7 @@ async function recipeForm(productId) {
     const gross = base === null ? null : base / (1 - (l.waste_percent || 0) / 100);
     const cost = gross === null || !it || it.avg_cost === null ? null : gross * it.avg_cost;
     return `<tr data-i="${idx}">
-      <td><select data-f="item"><option value="">Seçin…</option>${S.items.filter(i => i.is_active || i.id === l.stock_item_id).map(i => `<option value="${i.id}" ${i.id === l.stock_item_id ? 'selected' : ''}>${esc(i.item_name)} (${esc(i.base_unit)})${i.is_active ? '' : ' (pasif)'}</option>`).join('')}</select></td>
+      <td><select data-f="item"><option value="">Seçin…</option>${ingOptions(S.items, l.stock_item_id)}</select></td>
       <td class="num"><input class="w-qty" data-f="qty" style="text-align:right" value="${plain(l.quantity)}"></td>
       <td><select class="w-unit" data-f="unit">${units.map(u => `<option value="${u}" ${u === l.unit ? 'selected' : ''}>${esc(unitName(u))}</option>`).join('')}</select></td>
       <td class="num"><input class="w-waste" data-f="waste" style="text-align:right" value="${plain(l.waste_percent)}"></td>
@@ -1374,9 +1542,9 @@ function whOptions(sel, emptyText) {
   return (emptyText !== undefined ? `<option value="">${emptyText}</option>` : '') +
     S.ref.warehouses.filter(w => w.active).map(w => `<option value="${w.id}" ${w.id === sel ? 'selected' : ''}>${esc(w.name)}</option>`).join('');
 }
-function itemOptions(sel) {
+function itemOptions(sel, buy) {
   // pasif kalem yeni seçimde çıkmaz, ama eski belgede seçiliyse "(pasif)" etiketiyle görünür
-  return '<option value="">Kalem seçin…</option>' + S.items.filter(i => i.is_active || i.id === sel).map(i =>
+  return '<option value="">Kalem seçin…</option>' + S.items.filter(i => i.id === sel || (i.is_active && !(buy && i.semi_finished_mode === 'recipe_only'))).map(i =>
     `<option value="${i.id}" ${i.id === sel ? 'selected' : ''}>${esc(i.item_name)} (${esc(i.base_unit)})${i.is_active ? '' : ' (pasif)'}</option>`).join('');
 }
 function unitOptions(item, sel) {
@@ -1578,7 +1746,7 @@ async function invoiceForm(id, startType) {
       const pd = isStock ? priceDiff(l) : null;
       return `<tr data-i="${i}">
         <td>${l.is_return ? '<span class="tag bad" title="Faturadan ve stoktan düşer">− İade</span>' : isStock ? '<span class="tag ok">Stok</span>' : '<span class="tag">Gider</span>'}</td>
-        <td>${isStock ? `<select data-f="item" ${ro ? 'disabled' : ''}>${itemOptions(l.stock_item_id)}</select>`
+        <td>${isStock ? `<select data-f="item" ${ro ? 'disabled' : ''}>${itemOptions(l.stock_item_id, true)}</select>`
           : `<select data-f="acc" ${ro ? 'disabled' : ''}><option value="">Hesap seçin…</option>${EXP_ACCOUNTS.map(a => `<option value="${a.id}" ${a.id === l.account_id ? 'selected' : ''}>${esc(a.account_code)} ${esc(a.account_name)}</option>`).join('')}</select>
              <input data-f="desc" placeholder="Açıklama (ör. nakliye)" style="margin-top:4px" value="${esc(l.description || '')}" ${ro ? 'disabled' : ''}>`}
           ${hint ? `<div class="note" style="margin:3px 0 0">${hint}</div>` : ''}${pd ? `<div style="margin-top:3px">${pd.tag}</div>` : ''}</td>
@@ -3208,12 +3376,17 @@ function fnDrawBalances() {
 async function partnerStatementView(p) {
   if (!p) return;
   const from0 = $('#fnFrom').value || monthStart(), to0 = $('#fnTo').value || today();
-  const d = openDrawer(`<div class="drawer-head"><h2>Cari ekstre — ${esc(p.partner_name)}</h2><button class="btn" data-x>Kapat</button></div>
+  const d = openDrawer(`<div class="drawer-head"><h2>Cari ekstre — ${esc(p.partner_name)}</h2><button class="btn primary" id="psVir">⇄ Virman yap</button><button class="btn" data-x>Kapat</button></div>
+    <div class="note" id="psAcc"></div>
     <div class="grid"><div><label>Başlangıç</label><input type="date" id="psFrom" value="${from0}"></div><div><label>Bitiş</label><input type="date" id="psTo" value="${to0}"></div></div>
     <div class="tablewrap" style="margin-top:10px"><table><thead><tr><th>Tarih</th><th>Vade</th><th>Belge türü</th><th>Belge no</th><th>Açıklama</th><th class="num">Borç</th><th class="num">Alacak</th><th class="num">Bakiye</th></tr></thead><tbody id="psBody"></tbody><tfoot id="psFoot"></tfoot></table></div>
     <div class="note">Bakiye: borç − alacak. Eksi = biz borçluyuz, artı = cari bize borçlu.</div>
     <div class="footer-actions"><button class="btn" id="psXls">Excel</button><button class="btn primary" id="psPrint">Yazdır</button></div>`);
   d.querySelector('[data-x]').onclick = closeDrawer;
+  let accs = [];
+  d.querySelector('#psVir').onclick = () => { const k = t => { const a = accs.find(x => x.link_type === t); return a ? `${a.partner_id}:${t}` : ''; }; cariVirmanForm({ d: k('payable'), c: k('receivable') }); };
+  rpc('partner_accounts_list', { p_company_id: S.company.company_id }).then(r => { accs = r.filter(x => x.partner_id === p.partner_id); const el = d.querySelector('#psAcc');
+    if (el && accs.length) el.innerHTML = 'Hesapları: ' + accs.map(a => `<b>${esc(a.account_code)}</b> ${tl(a.balance)}`).join(' · ') + (accs.length > 1 ? ' — ekstrede iki hesap birlikte görünür.' : ''); }).catch(() => {});
   let rows = [];
   const load = async () => {
     rows = await rpc('partner_statement', { p_company_id: S.company.company_id, p_partner_id: p.partner_id, p_from: d.querySelector('#psFrom').value || null, p_to: d.querySelector('#psTo').value || null });
@@ -3322,8 +3495,8 @@ async function cariVirmanForm(pre) {
   const p = pre || {};
   const d = openDrawer(`<div class="drawer-head"><h2>Cari virman</h2><button class="btn" data-x>Kapat</button></div>
     <div class="grid">
-      <div class="span2"><label>Borç yazılacak cari hesap (320'de borcumuz azalır)</label><select id="ctD">${opts(p.d)}</select></div>
-      <div class="span2"><label>Alacak yazılacak cari hesap (120'de alacağımız azalır)</label><select id="ctC">${opts(p.c)}</select></div>
+      <div class="span2"><label><b>1. hesap — BORÇ yazılacak cari</b> (320'de borcumuz azalır)</label><select id="ctD">${opts(p.d)}</select></div>
+      <div class="span2"><label><b>2. hesap — ALACAK yazılacak karşı cari</b> (120'de alacağımız azalır)</label><select id="ctC">${opts(p.c)}</select></div>
       <div><label>Tarih</label><input type="date" id="ctDate" value="${p.date || today()}"></div>
       <div><label>Tutar (₺)</label><input id="ctAmt" style="text-align:right" value="${p.amt || ''}"></div>
       <div><label>Belge no</label><input id="ctDoc" value="${esc(p.doc || '')}"></div>
@@ -3343,6 +3516,9 @@ async function cariVirmanForm(pre) {
     if (miss) d.querySelector('#ctAdd').onclick = async () => { if (!confirm(`${one.partner_name} için ${miss === 'payable' ? '320.00.01' : '120.00.01'} altında hesap açılsın mı?`)) return;
       try { toast('Hesap açıldı: ' + await rpc('partner_account_add', { p_company_id: S.company.company_id, p_partner_id: one.partner_id, p_link: miss })); ACCOUNTS = null;
         const n = `${one.partner_id}:${miss}`; cariVirmanForm({ d: v('#ctD') || (miss === 'payable' ? n : ''), c: v('#ctC') || (miss === 'receivable' ? n : ''), date: v('#ctDate'), amt: v('#ctAmt'), doc: v('#ctDoc'), desc: v('#ctDesc') }); } catch (e) { msg(e.message); } }; };
+  // ilk hesap seçilince, aynı firmanın öbür hesabı varsa karşı hesaba kendiliğinden gelir (değiştirilebilir)
+  const eslik = (x, y) => { const a = find(v(x)); if (!a || v(y)) return; const o = A.find(z => z.partner_id === a.partner_id && z.link_type !== a.link_type); if (o) d.querySelector(y).value = key(o); };
+  d.querySelector('#ctD').addEventListener('change', () => eslik('#ctD', '#ctC')); d.querySelector('#ctC').addEventListener('change', () => eslik('#ctC', '#ctD'));
   ['#ctD', '#ctC', '#ctAmt'].forEach(x => d.querySelector(x).addEventListener('change', upd)); upd();
   d.querySelector('#ctSave').onclick = async () => {
     const a = find(v('#ctD')), b = find(v('#ctC')); if (!a || !b) return msg('Borç ve alacak yazılacak cari hesapların ikisini de seçin.');
@@ -3350,7 +3526,7 @@ async function cariVirmanForm(pre) {
       p_amount: numIn(v('#ctAmt')), p_document_number: v('#ctDoc') || null, p_description: v('#ctDesc') || null })); closeDrawer(); loadFinance(); } catch (e) { msg(e.message); }
   };
 }
-$('#ctNew').onclick = () => cariVirmanForm();
+$('#ctNew').onclick = $('#ctNew2').onclick = () => cariVirmanForm();
 function fnAccountForm() {
   const d = openDrawer(`<div class="drawer-head"><h2>Yeni kasa / banka hesabı</h2><button class="btn" data-x>Kapat</button></div>
     <div class="grid"><div><label>Tür</label><select id="naK">${Object.entries(TKIND).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
