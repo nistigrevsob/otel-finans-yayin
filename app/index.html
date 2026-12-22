@@ -1473,7 +1473,7 @@ async function invoiceForm(id, startType) {
   const ro = inv && inv.status !== 'draft', ret = inv ? !!inv.is_return : startType === 'return';
   const head = inv ? { partner_id: inv.partner_id, number: inv.invoice_number, date: inv.invoice_date, due: inv.due_date, desc: inv.description || '' }
                    : { partner_id: null, number: '', date: today(), due: '', desc: '' };
-  const lines = inv ? inv.lines.map(l => ({ line_type: l.line_type, stock_item_id: l.stock_item_id, warehouse_id: l.warehouse_id, account_id: l.account_id,
+  const lines = inv ? inv.lines.map(l => ({ line_type: l.line_type, is_return: !!l.is_return, stock_item_id: l.stock_item_id, warehouse_id: l.warehouse_id, account_id: l.account_id,
       description: l.description, quantity: Number(l.quantity), unit: l.unit, unit_price: Number(l.unit_price), discount_percent: Number(l.discount_percent),
       vat_rate: Number(l.vat_rate), withholding_type_code: l.withholding_type_code }))
     : startType === 'expense' ? [{ line_type: 'expense', account_id: null, description: '', quantity: 1, unit_price: null, discount_percent: 0, vat_rate: 20 }]
@@ -1512,7 +1512,7 @@ async function invoiceForm(id, startType) {
     <div class="tablewrap"><table class="lines"><thead><tr><th>Tür</th><th>Kalem / Gider hesabı</th><th>Depo</th><th class="num">Miktar</th><th>Birim</th>
       <th class="num">Birim fiyat</th><th class="num">İsk. %</th><th class="num">KDV %</th><th class="num">Net</th><th class="num">KDV</th><th></th></tr></thead>
       <tbody id="iLines"></tbody></table></div>
-    ${ro ? '' : `<div style="margin-top:8px"><button class="btn small" id="iAddStock">+ Stok satırı</button> <button class="btn small" id="iAddExp">+ Gider satırı</button> <button class="btn small" id="iNewItem" title="Listede olmayan kalemi burada açın">+ Yeni stok kalemi</button></div>
+    ${ro ? '' : `<div style="margin-top:8px"><button class="btn small" id="iAddStock">+ Stok satırı</button> <button class="btn small" id="iAddExp">+ Gider satırı</button> ${ret ? '' : '<button class="btn small" id="iAddDep" title="Tedarikçiye geri verdiğiniz boş şişe / kasa / fıçı: faturadan ve stoktan düşer">− Depozito iadesi (boş şişe, kasa)</button>'} <button class="btn small" id="iNewItem" title="Listede olmayan kalemi burada açın">+ Yeni stok kalemi</button></div>
     <div id="newItemBox" class="hidden" style="background:#fafbfc;border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin-top:10px">
       <b>Yeni stok kalemi</b>
       <div class="grid">
@@ -1529,6 +1529,7 @@ async function invoiceForm(id, startType) {
     </div>`}
     <div class="kpis" id="iTotals" style="grid-template-columns:repeat(4,1fr)"></div>
     ${ret ? '<div class="note"><b>İade:</b> mallar seçtiğiniz depodan düşer, cari hesaba borç yazılır (borcunuz azalır), KDV 391 hesabına gider. Birim fiyatı iade ettiğiniz alış faturasındaki fiyatla (iskonto dahil) yazın. Fatura no: sizin kestiğiniz iade faturasının numarası.</div>' : ''}
+    ${ro || ret ? '' : '<div class="note"><b>Depozito:</b> faturada yazan depozitoyu (boş şişe, kasa, fıçı) normal stok satırı olarak KDV %0 ile girin; geri verdiğiniz boşlar için "− Depozito iadesi" satırı ekleyin, miktarı artı yazın. Fatura toplamından ve stoktan kendiliğinden düşer.</div>'}
     <div class="note">Fiyatlar KDV hariç birim fiyattır. Stok satırları depoya, seçilen birimden temel birime çevrilerek girer (ör. 2 şişe = 1,4 lt). Kalem seçince son alıştaki birim, fiyat ve iskonto kendiliğinden gelir (birimi değiştirirseniz fiyat o birime çevrilir); fatura fiyatı farklıysa üzerine yazın. Fiyat son alıştan farklıysa satırda ▲/▼ ile yüzde farkı görünür; %10 ve üzeri farkta kayıt öncesi onay sorulur.</div>
     <div class="footer-actions"><div class="msg" id="iMsg"></div>
       ${inv ? '<button class="btn" id="iPrint">Yazdır</button>' : ''}
@@ -1542,7 +1543,7 @@ async function invoiceForm(id, startType) {
     const gross = (l.quantity || 0) * (l.unit_price || 0);
     const net = Math.round((gross - gross * (l.discount_percent || 0) / 100) * 100) / 100;
     const vat = Math.round(net * (l.vat_rate || 0)) / 100;
-    return { net, vat };
+    return l.is_return ? { net: -net, vat: -vat } : { net, vat };
   }
 
   /* Son alış fiyatını getir: kalem seçilince (fiyat boşsa) son alıştaki birim, fiyat ve iskonto gelir; birim değişince fiyat o birime çevrilir.
@@ -1576,7 +1577,7 @@ async function invoiceForm(id, startType) {
       const hint = isStock && lastHints[l.stock_item_id];
       const pd = isStock ? priceDiff(l) : null;
       return `<tr data-i="${i}">
-        <td>${isStock ? '<span class="tag ok">Stok</span>' : '<span class="tag">Gider</span>'}</td>
+        <td>${l.is_return ? '<span class="tag bad" title="Faturadan ve stoktan düşer">− İade</span>' : isStock ? '<span class="tag ok">Stok</span>' : '<span class="tag">Gider</span>'}</td>
         <td>${isStock ? `<select data-f="item" ${ro ? 'disabled' : ''}>${itemOptions(l.stock_item_id)}</select>`
           : `<select data-f="acc" ${ro ? 'disabled' : ''}><option value="">Hesap seçin…</option>${EXP_ACCOUNTS.map(a => `<option value="${a.id}" ${a.id === l.account_id ? 'selected' : ''}>${esc(a.account_code)} ${esc(a.account_name)}</option>`).join('')}</select>
              <input data-f="desc" placeholder="Açıklama (ör. nakliye)" style="margin-top:4px" value="${esc(l.description || '')}" ${ro ? 'disabled' : ''}>`}
@@ -1606,7 +1607,7 @@ async function invoiceForm(id, startType) {
     let net = 0, vat = 0; lines.forEach(l => { const c = lineCalc(l); net += c.net; vat += c.vat; });
     d.querySelector('#iTotals').innerHTML = `<div class="kpi"><span>Ara toplam (KDV hariç)</span><b>${tl(net)}</b></div>
       <div class="kpi"><span>KDV</span><b>${tl(vat)}</b></div><div class="kpi"><span>Genel toplam</span><b>${tl(net + vat)}</b></div>
-      <div class="kpi"><span>Satır</span><b>${lines.length}</b>${ro && inv.withholding_total > 0 ? `<span>tevkifat ${tl(inv.withholding_total)}</span>` : ''}</div>`;
+      <div class="kpi"><span>${lines.some(l => l.is_return) ? 'Depozito / iade düşümü' : 'Satır'}</span><b>${lines.some(l => l.is_return) ? tl(lines.filter(l => l.is_return).reduce((a, l) => { const c = lineCalc(l); return a + c.net + c.vat; }, 0)) : lines.length}</b>${ro && inv.withholding_total > 0 ? `<span>tevkifat ${tl(inv.withholding_total)}</span>` : ''}</div>`;
   }
   async function loadHint(itemId) {
     if (!itemId || lastHints[itemId] !== undefined) return;
@@ -1635,6 +1636,7 @@ async function invoiceForm(id, startType) {
     return;
   }
   d.querySelector('#iAddStock').onclick = () => { lines.push({ line_type: 'stock', stock_item_id: null, warehouse_id: (lines.find(x => x.warehouse_id) || {}).warehouse_id || (S.ref.warehouses[0] || {}).id, quantity: null, unit: '', unit_price: null, discount_percent: 0, vat_rate: 20 }); drawLines(); };
+  if (d.querySelector('#iAddDep')) d.querySelector('#iAddDep').onclick = () => { lines.push({ line_type: 'stock', is_return: true, stock_item_id: null, warehouse_id: (lines.find(x => x.warehouse_id) || {}).warehouse_id || (S.ref.warehouses[0] || {}).id, quantity: null, unit: '', unit_price: null, discount_percent: 0, vat_rate: 0 }); drawLines(); };
   d.querySelector('#iAddExp').onclick = () => { lines.push({ line_type: 'expense', account_id: null, description: '', quantity: 1, unit_price: null, discount_percent: 0, vat_rate: 20 }); drawLines(); };
   if (d.querySelector('#iNewSup')) d.querySelector('#iNewSup').onclick = () => d.querySelector('#newSupBox').classList.remove('hidden');
   const niOf = () => { const dim = unitInfo(d.querySelector('#niBase').value).dimension;
@@ -1652,7 +1654,7 @@ async function invoiceForm(id, startType) {
         p_base_unit: v('#niBase'), p_item_code: v('#niCode') || null, p_minimum_stock: 0, p_is_active: true });
       if (unit) await rpc('stock_item_unit_save', { p_company_id: S.company.company_id, p_stock_item_id: id, p_unit: unit, p_qty: qty, p_of_unit: v('#niOf') });
       await loadStock();
-      let l = lines.find(x => x.line_type === 'stock' && !x.stock_item_id);
+      let l = lines.find(x => x.line_type === 'stock' && !x.stock_item_id && !x.is_return);
       if (!l) { l = { line_type: 'stock', warehouse_id: (lines.find(x => x.warehouse_id) || {}).warehouse_id || (S.ref.warehouses[0] || {}).id, quantity: null, unit_price: null, discount_percent: 0, vat_rate: 20 }; lines.push(l); }
       l.stock_item_id = id; l.unit = unit || v('#niBase'); lastHints[id] = 'Yeni kalem — daha önce alış yok';
       ['#niName', '#niCode', '#niQty'].forEach(x => d.querySelector(x).value = ''); d.querySelector('#niUnit').value = '';
@@ -1679,7 +1681,7 @@ async function invoiceForm(id, startType) {
     return rpc('purchase_doc_save', { p_company_id: S.company.company_id, p_id: inv ? inv.id : null, p_partner_id: Number(pid), p_partner_link: link, p_is_return: ret,
       p_invoice_number: d.querySelector('#iNo').value, p_invoice_date: d.querySelector('#iDate').value || null, p_due_date: d.querySelector('#iDue').value || null,
       p_description: d.querySelector('#iDesc').value || null,
-      p_lines: clean.map(l => ({ line_type: l.line_type, stock_item_id: l.stock_item_id, warehouse_id: l.warehouse_id, account_id: l.account_id, description: l.description,
+      p_lines: clean.map(l => ({ line_type: l.line_type, is_return: !!l.is_return, stock_item_id: l.stock_item_id, warehouse_id: l.warehouse_id, account_id: l.account_id, description: l.description,
         quantity: l.quantity, unit: l.unit, unit_price: l.unit_price || 0, discount_percent: l.discount_percent || 0, vat_rate: l.vat_rate })) });
   }
   const diffOk = () => {
@@ -3920,9 +3922,9 @@ function printInvoice(inv) {
     `<div class="meta"><div><span>Tedarikçi</span>${esc(inv.partner_name)}</div><div><span>Vade</span>${fmtDate(inv.due_date)}</div>
       <div><span>Muhasebe fişi</span>${esc(inv.journal_number || '–')}</div><div style="grid-column:span 3"><span>Açıklama</span>${esc(inv.description || '')}</div></div>
     <table><thead><tr><th>#</th><th>Kalem / Açıklama</th><th>Depo</th><th class="n">Miktar</th><th>Birim</th><th class="n">Birim fiyat</th><th class="n">İsk.</th><th class="n">Net</th><th class="n">KDV %</th><th class="n">KDV</th></tr></thead><tbody>
-    ${inv.lines.map((l, i) => `<tr><td>${i + 1}</td><td>${esc(l.item_name || l.description)}${l.account_code ? ' <small>(' + esc(l.account_code) + ')</small>' : ''}</td><td>${esc(l.warehouse_name || '')}</td>
+    ${inv.lines.map((l, i) => `<tr><td>${i + 1}</td><td>${esc(l.item_name || l.description)}${l.is_return ? ' <b>(iade −)</b>' : ''}${l.account_code ? ' <small>(' + esc(l.account_code) + ')</small>' : ''}</td><td>${esc(l.warehouse_name || '')}</td>
       <td class="n">${nf(l.quantity, 3)}</td><td>${esc(l.unit ? unitName(l.unit) : '')}</td><td class="n">${nf(l.unit_price)}</td><td class="n">${Number(l.discount_percent) ? '%' + nf(l.discount_percent, 0) : nf(l.discount_amount)}</td>
-      <td class="n">${nf(l.net_amount)}</td><td class="n">${nf(l.vat_rate, 0)}</td><td class="n">${nf(l.vat_amount)}</td></tr>`).join('')}
+      <td class="n">${nf(l.is_return ? -l.net_amount : l.net_amount)}</td><td class="n">${nf(l.vat_rate, 0)}</td><td class="n">${nf(l.is_return ? -l.vat_amount : l.vat_amount)}</td></tr>`).join('')}
     </tbody><tfoot><tr><td colspan="7">Ara toplam / KDV / Genel toplam</td><td class="n">${nf(inv.subtotal)}</td><td></td><td class="n">${nf(inv.vat_total)}</td></tr>
     <tr><td colspan="9">Genel toplam${Number(inv.withholding_total) ? ' (tevkifat ' + nf(inv.withholding_total) + ' düşülmüş)' : ''}</td><td class="n">${nf(inv.grand_total)} ₺</td></tr></tfoot></table>` +
     signBlock(['Teslim alan (depo)', 'Kontrol eden', 'Muhasebe']);
