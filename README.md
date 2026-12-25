@@ -1,4 +1,4 @@
-# Otel Finans & Cost — güncelleme kaynağı
+# Köz (Otel Finans ve Maliyet) — güncelleme kaynağı
 
 Bu depo yalnız programın ekran dosyalarını taşır (`app/`). Kurulu bilgisayarlar açılışta
 `app/surum.txt` dosyasına bakar; sürüm değiştiyse `app/dosyalar.txt` listesindeki dosyaları
