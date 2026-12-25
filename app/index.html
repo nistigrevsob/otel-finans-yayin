@@ -2306,7 +2306,15 @@ async function zForm(id) {
   if (!rates.length) rates = zTemplateFor(outlet).map(t => ({ ...t, gross: null }));
   const pays = z ? z.payments.map(p => ({ method: p.method, treasury_account_id: p.treasury_account_id, account_id: p.account_id, amount: Number(p.amount), description: p.description || '' }))
                  : [];
-  ['cash', 'card'].forEach(m => { if (!pays.some(p => p.method === m)) pays.push({ method: m, treasury_account_id: null, amount: null }); });
+  // 25.12.2026: her kasada aynı bankaların POS'ları var → her POS için ayrı kredi kartı satırı (tutar POS gün sonu fişinden)
+  if (!pays.some(p => p.method === 'cash')) pays.unshift({ method: 'cash', treasury_account_id: null, amount: null });
+  const POSL = TREASURY.filter(t => t.kind === 'pos' && (t.is_active || pays.some(p => p.treasury_account_id === t.id)));
+  if (POSL.length) {
+    pays.forEach(p => { if (p.method === 'card' && !p.treasury_account_id) p.treasury_account_id = outlet.card_treasury_id || null; });
+    POSL.filter(t => t.is_active).forEach(t => { if (!pays.some(p => p.method === 'card' && p.treasury_account_id === t.id)) pays.push({ method: 'card', treasury_account_id: t.id, amount: null }); });
+    for (let i = pays.length - 1; i >= 0; i--) if (pays[i].method === 'card' && !pays[i].treasury_account_id && !pays[i].amount) pays.splice(i, 1);
+    pays.sort((a, b) => ({ cash: 0, card: 1, other: 2 }[a.method] - { cash: 0, card: 1, other: 2 }[b.method]));
+  } else if (!pays.some(p => p.method === 'card')) pays.push({ method: 'card', treasury_account_id: null, amount: null });
   const nextNo = o => { const n = o.last_z && o.last_z.number; return n && /^\d+$/.test(n) ? String(Number(n) + 1).padStart(n.length, '0') : ''; };
   const CASH = TREASURY.filter(t => t.kind === 'cash' && t.is_active), CARD = TREASURY.filter(t => (t.kind === 'pos' || t.kind === 'bank') && t.is_active);
   const ALL = ACCOUNTS || [], REV = revAccounts();
@@ -2340,7 +2348,7 @@ async function zForm(id) {
   const r2 = v => Math.round(v * 100) / 100;
   const lastInfo = () => { d.querySelector('#zfLast').textContent = outlet.last_z ? `Bu kasanın son Z raporu: Z${outlet.last_z.number}, ${fmtDate(outlet.last_z.date)}` : 'Bu kasada henüz Z raporu yok.';
     const tn = id => (TREASURY.find(t => t.id === id) || {}).name || 'tanımlı değil';
-    d.querySelector('#zfPayNote').textContent = `Nakit → ${tn(outlet.cash_treasury_id)}, kredi kartı → ${tn(outlet.card_treasury_id)} (Kasalar ayarından değişir). Satırlar bu kasanın "Z standart satırları"ndan gelir (Kasalar ayarı). Oran ve gelir hesabı her satırda değişir; ek satır "+ KDV satırı" ile, boş satırlar kaydedilmez.`; };
+    d.querySelector('#zfPayNote').textContent = `Nakit → ${tn(outlet.cash_treasury_id)} (Kasalar ayarından değişir). ${POSL.length ? 'Kredi kartı tutarlarını her POS cihazının gün sonu fişinden ayrı ayrı yazın; her biri kendi 108 hesabına gider.' : 'Kredi kartı → ' + tn(outlet.card_treasury_id) + '.'} Satırlar bu kasanın "Z standart satırları"ndan gelir (Kasalar ayarı). Oran ve gelir hesabı her satırda değişir; ek satır "+ KDV satırı" ile, boş satırlar kaydedilmez.`; };
   function draw() {
     d.querySelector('#zfRates').innerHTML = rates.map((r, i) => { const accId = r.account_id || outlet.accounts[String(r.rate)]; const net = r.gross ? r2(r.gross / (1 + r.rate / 100)) : 0;
       const rateCell = ro ? `<b>%${r.rate}</b>` : `<select data-f="rate" style="width:74px">${RATES.map(x => `<option value="${x}" ${x === r.rate ? 'selected' : ''}>%${x}</option>`).join('')}</select>`;
@@ -2349,7 +2357,7 @@ async function zForm(id) {
         <td class="num"><input data-f="g" style="width:120px;text-align:right" value="${plain(r.gross)}" ${ro ? 'disabled' : ''}></td>
         <td class="num">${r.gross ? nf(net) : ''}</td><td class="num">${r.gross ? nf(r.gross - net) : ''}</td>
         <td>${!ro && rates.length > 1 ? `<button class="btn small link" data-zdel="${i}" title="Satırı sil">✕</button>` : ''}</td></tr>`; }).join('');
-    d.querySelector('#zfPays').innerHTML = pays.map((p, i) => `<tr data-i="${i}"><td><b>${p.method === 'cash' ? 'Nakit' : p.method === 'card' ? 'Kredi kartı' : esc(p.description || 'Diğer')}</b></td>
+    d.querySelector('#zfPays').innerHTML = pays.map((p, i) => `<tr data-i="${i}"><td><b>${p.method === 'cash' ? 'Nakit' : p.method === 'card' ? 'Kredi kartı' : esc(p.description || 'Diğer')}</b>${p.method === 'card' && p.treasury_account_id ? ' <span class="muted">— ' + esc((TREASURY.find(t => t.id === p.treasury_account_id) || {}).name || '') + '</span>' : ''}</td>
         <td class="num"><input data-f="amt" style="width:140px;text-align:right" value="${plain(p.amount)}" ${ro ? 'disabled' : ''}></td></tr>`).join('');
     if (!ro) {
       d.querySelectorAll('#zfRates tr[data-i]').forEach(tr => { const r = rates[Number(tr.dataset.i)];
@@ -2376,7 +2384,7 @@ async function zForm(id) {
   if (zUn) zUn.onclick = async () => { if (!confirm(`Z${z.z_number} taslağa alınsın mı? Muhasebe fişi silinir.`)) return;
     try { toast(await rpc('z_report_unpost', { p_company_id: S.company.company_id, p_id: z.id, p_reason: 'Düzeltme için taslağa alındı' })); loadZReports(); zForm(z.id); } catch (e) { msg(e.message, true); } };
   if (ro) return;
-  d.querySelector('#zfOutlet').onchange = e => { outlet = outlets.find(o => o.id === num(e.target.value)); if (!z && !rates.some(r => r.gross)) rates = zTemplateFor(outlet).map(t => ({ ...t, gross: null })); pays.forEach(p => { if (p.method !== 'other') p.treasury_account_id = null; });
+  d.querySelector('#zfOutlet').onchange = e => { outlet = outlets.find(o => o.id === num(e.target.value)); if (!z && !rates.some(r => r.gross)) rates = zTemplateFor(outlet).map(t => ({ ...t, gross: null })); pays.forEach(p => { if (p.method === 'cash' || (p.method === 'card' && !POSL.length)) p.treasury_account_id = null; });
     if (!z) { d.querySelector('#zfNo').value = nextNo(outlet); d.querySelector('#zfSerial').value = (outlet.last_z && outlet.last_z.serial) || ''; } lastInfo(); draw(); };
   async function save() {
     const seen = new Set();
