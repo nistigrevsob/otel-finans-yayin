@@ -1062,12 +1062,12 @@ $('#gsIn').addEventListener('keydown', e => {
 document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && !$('#app').classList.contains('hidden') && !$('#overlayHost').innerHTML) { e.preventDefault(); $('#gsIn').focus(); $('#gsIn').select(); } });
 
 function fillFilters() {
-  $('#slWh').innerHTML = '<option value="">Tüm depolar</option>' + S.ref.warehouses.map(w => `<option value="${w.id}">${esc(w.name)}</option>`).join('');
+  $('#slWh').innerHTML = '<option value="">Tüm depolar</option>' + whActive().map(w => `<option value="${w.id}">${esc(w.name)}</option>`).join('');
   $('#slCat').innerHTML = catOptions(null, '<option value="">Tüm kategoriler</option>');
-  $('#crWh').innerHTML = '<option value="">Tüm depolar</option>' + S.ref.warehouses.map(w => `<option value="${w.id}">${esc(w.name)}</option>`).join('');
-  if ($('#smWh')) $('#smWh').innerHTML = '<option value="">Tüm depolar</option>' + S.ref.warehouses.map(w => `<option value="${w.id}">${esc(w.name)}</option>`).join('');
+  $('#crWh').innerHTML = '<option value="">Tüm depolar</option>' + whActive().map(w => `<option value="${w.id}">${esc(w.name)}</option>`).join('');
+  if ($('#smWh')) $('#smWh').innerHTML = '<option value="">Tüm depolar</option>' + whActive().map(w => `<option value="${w.id}">${esc(w.name)}</option>`).join('');
   $('#crCat').innerHTML = '<option value="">Tüm kategoriler</option>' + S.ref.categories.map(c => `<option value="${esc(catLabel(c))}">${'\u00a0\u00a0'.repeat(catDepth(c))}${esc(catDepth(c) ? c.name : c.name.toLocaleUpperCase('tr'))}</option>`).join('');
-  $('#ohWh').innerHTML = '<option value="">Tüm depolar</option>' + S.ref.warehouses.map(w => `<option value="${w.id}">${esc(w.name)}</option>`).join('');
+  $('#ohWh').innerHTML = '<option value="">Tüm depolar</option>' + whActive().map(w => `<option value="${w.id}">${esc(w.name)}</option>`).join('');
   $('#stockCatFilter').innerHTML = catOptions(null, '<option value="">Tüm kategoriler</option>');
   $('#recGroupFilter').innerHTML = '<option value="">Tüm gruplar</option>' + S.ref.product_groups.map(g => `<option value="${g.id}">${esc(g.name)}</option>`).join('');
 }
@@ -1563,9 +1563,12 @@ async function recipeForm(productId) {
 const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
 const monthStart = () => today().slice(0, 8) + '01';
 const fmtDate = s => s ? s.split('-').reverse().join('.') : '–';
+// pasif depo yeni seçimde çıkmaz; eski belgede seçiliyse "(pasif)" etiketiyle görünür (25.12.2026)
+const whFirst = () => S.ref.warehouses.find(w => w.active) || S.ref.warehouses[0] || {};
+const whActive = () => S.ref.warehouses.filter(w => w.active);
 function whOptions(sel, emptyText) {
   return (emptyText !== undefined ? `<option value="">${emptyText}</option>` : '') +
-    S.ref.warehouses.filter(w => w.active).map(w => `<option value="${w.id}" ${w.id === sel ? 'selected' : ''}>${esc(w.name)}</option>`).join('');
+    S.ref.warehouses.filter(w => w.active || w.id === sel).map(w => `<option value="${w.id}" ${w.id === sel ? 'selected' : ''}>${esc(w.name)}${w.active ? '' : ' (pasif)'}</option>`).join('');
 }
 function itemOptions(sel, buy) {
   // pasif kalem yeni seçimde çıkmaz, ama eski belgede seçiliyse "(pasif)" etiketiyle görünür
@@ -1672,7 +1675,7 @@ async function invoiceForm(id, startType) {
       description: l.description, quantity: Number(l.quantity), unit: l.unit, unit_price: Number(l.unit_price), discount_percent: Number(l.discount_percent),
       vat_rate: Number(l.vat_rate), withholding_type_code: l.withholding_type_code }))
     : startType === 'expense' ? [{ line_type: 'expense', account_id: null, description: '', quantity: 1, unit_price: null, discount_percent: 0, vat_rate: 20 }]
-    : [{ line_type: 'stock', stock_item_id: null, warehouse_id: S.ref.warehouses[0] && S.ref.warehouses[0].id, quantity: null, unit: '', unit_price: null, discount_percent: 0, vat_rate: 20 }];
+    : [{ line_type: 'stock', stock_item_id: null, warehouse_id: whFirst().id, quantity: null, unit: '', unit_price: null, discount_percent: 0, vat_rate: 20 }];
   const lastHints = {}, lastRec = {};
   const d = openDrawer(`
     <div class="drawer-head"><h2>${inv ? (ret ? 'Alış iade faturası ' : 'Alış faturası ') + esc(inv.invoice_number) : ret ? 'Yeni alış iade faturası' : startType === 'expense' ? 'Yeni gider faturası' : 'Yeni alış faturası'}</h2>
@@ -1830,8 +1833,8 @@ async function invoiceForm(id, startType) {
     };
     return;
   }
-  d.querySelector('#iAddStock').onclick = () => { lines.push({ line_type: 'stock', stock_item_id: null, warehouse_id: (lines.find(x => x.warehouse_id) || {}).warehouse_id || (S.ref.warehouses[0] || {}).id, quantity: null, unit: '', unit_price: null, discount_percent: 0, vat_rate: 20 }); drawLines(); };
-  if (d.querySelector('#iAddDep')) d.querySelector('#iAddDep').onclick = () => { lines.push({ line_type: 'stock', is_return: true, stock_item_id: null, warehouse_id: (lines.find(x => x.warehouse_id) || {}).warehouse_id || (S.ref.warehouses[0] || {}).id, quantity: null, unit: '', unit_price: null, discount_percent: 0, vat_rate: 0 }); drawLines(); };
+  d.querySelector('#iAddStock').onclick = () => { lines.push({ line_type: 'stock', stock_item_id: null, warehouse_id: (lines.find(x => x.warehouse_id) || {}).warehouse_id || whFirst().id, quantity: null, unit: '', unit_price: null, discount_percent: 0, vat_rate: 20 }); drawLines(); };
+  if (d.querySelector('#iAddDep')) d.querySelector('#iAddDep').onclick = () => { lines.push({ line_type: 'stock', is_return: true, stock_item_id: null, warehouse_id: (lines.find(x => x.warehouse_id) || {}).warehouse_id || whFirst().id, quantity: null, unit: '', unit_price: null, discount_percent: 0, vat_rate: 0 }); drawLines(); };
   d.querySelector('#iAddExp').onclick = () => { lines.push({ line_type: 'expense', account_id: null, description: '', quantity: 1, unit_price: null, discount_percent: 0, vat_rate: 20 }); drawLines(); };
   if (d.querySelector('#iNewSup')) d.querySelector('#iNewSup').onclick = () => d.querySelector('#newSupBox').classList.remove('hidden');
   const niOf = () => { const dim = unitInfo(d.querySelector('#niBase').value).dimension;
@@ -1850,7 +1853,7 @@ async function invoiceForm(id, startType) {
       if (unit) await rpc('stock_item_unit_save', { p_company_id: S.company.company_id, p_stock_item_id: id, p_unit: unit, p_qty: qty, p_of_unit: v('#niOf') });
       await loadStock();
       let l = lines.find(x => x.line_type === 'stock' && !x.stock_item_id && !x.is_return);
-      if (!l) { l = { line_type: 'stock', warehouse_id: (lines.find(x => x.warehouse_id) || {}).warehouse_id || (S.ref.warehouses[0] || {}).id, quantity: null, unit_price: null, discount_percent: 0, vat_rate: 20 }; lines.push(l); }
+      if (!l) { l = { line_type: 'stock', warehouse_id: (lines.find(x => x.warehouse_id) || {}).warehouse_id || whFirst().id, quantity: null, unit_price: null, discount_percent: 0, vat_rate: 20 }; lines.push(l); }
       l.stock_item_id = id; l.unit = unit || v('#niBase'); lastHints[id] = 'Yeni kalem — daha önce alış yok';
       ['#niName', '#niCode', '#niQty'].forEach(x => d.querySelector(x).value = ''); d.querySelector('#niUnit').value = '';
       d.querySelector('#newItemBox').classList.add('hidden'); drawLines();
@@ -2003,7 +2006,7 @@ async function receiptForm(id) {
       try { toast(await rpc('cancel_request_create', { p_doc_type: 'invoice', p_doc_id: inv.id, p_reason: reason })); closeDrawer(); loadPurchases(); } catch (e) { msg(e.message, true); } };
     return;
   }
-  const whDef = () => (lines.find(x => x.warehouse_id) || {}).warehouse_id || (S.ref.warehouses[0] || {}).id;
+  const whDef = () => (lines.find(x => x.warehouse_id) || {}).warehouse_id || whFirst().id;
   d.querySelector('#rAddExp').onclick = () => { lines.push({ line_type: 'expense', account_id: null, description: '', quantity: 1, total: null, vat_rate: 20 }); draw(); };
   d.querySelector('#rAddStock').onclick = () => { lines.push({ line_type: 'stock', stock_item_id: null, warehouse_id: whDef(), quantity: null, unit: '', total: null, vat_rate: 20 }); draw(); };
   async function save() {
@@ -2414,7 +2417,7 @@ async function zOutletsView() {
     <div class="grid">
       <div><label>Ad</label><input data-k="name" value="${esc(o ? o.name : '')}" placeholder="ör. Havuz bar"></div>
       <div><label>Tür</label><select data-k="type">${Object.entries(TYPES).map(([k, v]) => `<option value="${k}" ${o && o.type === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
-      <div><label>Depo (bilgi)</label><select data-k="wh">${'<option value="">–</option>' + S.ref.warehouses.map(w => `<option value="${w.id}" ${o && o.warehouse_id === w.id ? 'selected' : ''}>${esc(w.name)}</option>`).join('')}</select></div>
+      <div><label>Depo (bilgi)</label><select data-k="wh">${whOptions(o ? o.warehouse_id : null, '–')}</select></div>
       <div><label>Nakit → kasa hesabı</label><select data-k="cash">${trOpts(CASH, o && o.cash_treasury_id)}</select></div>
       <div><label>Kredi kartı → POS hesabı</label><select data-k="card">${trOpts(CARD, o && o.card_treasury_id)}</select></div>
       ${o ? `<div><label>Durum</label><select data-k="active"><option value="1" ${o.active ? 'selected' : ''}>Aktif</option><option value="0" ${o.active ? '' : 'selected'}>Pasif</option></select></div>` : ''}
@@ -2945,7 +2948,7 @@ async function issueForm() {
   if (!REASONS) { try { REASONS = await rpc('stock_issue_reasons'); } catch (e) { toast(e.message, true); return; } }
   const rows = [{ kind: 'item', stock_item_id: null, quantity: null, unit: '' }];
   let oh = {};
-  const bar = S.ref.warehouses.find(w => w.active && /bar/i.test(w.name)) || S.ref.warehouses[0];
+  const bar = S.ref.warehouses.find(w => w.active && /bar/i.test(w.name)) || whFirst();
   const d = openDrawer(`
     <div class="drawer-head"><h2>Çıkış fişi</h2><button class="btn" data-x>Kapat</button></div>
     <div class="grid"><div><label>Depo</label><select id="cWh">${whOptions(bar && bar.id)}</select></div>
@@ -4675,7 +4678,7 @@ const cdMonthEnd = ym => { const [y, m] = ym.split('-').map(Number); return new 
 const cdShift = (ym, k) => { const [y, m] = ym.split('-').map(Number); const d = new Date(Date.UTC(y, m - 1 + k, 1)); return d.toISOString().slice(0, 7); };
 const cdLbl = ym => { const [y, m] = ym.split('-'); return `${m}.${y}`; };
 async function loadCountDiff() {
-  if (!$('#cdWh').options.length) $('#cdWh').innerHTML = '<option value="">Tüm depolar</option>' + S.ref.warehouses.map(w => `<option value="${w.id}">${esc(w.name)}</option>`).join('');
+  if (!$('#cdWh').options.length) $('#cdWh').innerHTML = '<option value="">Tüm depolar</option>' + whActive().map(w => `<option value="${w.id}">${esc(w.name)}</option>`).join('');
   if (!$('#cdMonth').value) { const pl = periodLabel(); const m = /^(\d{1,2})\.(\d{4})$/.exec(pl || ''); $('#cdMonth').value = m ? `${m[2]}-${m[1].padStart(2, '0')}` : today().slice(0, 7); }
   document.querySelectorAll('#cdTabs button').forEach(b => b.classList.toggle('active', b.dataset.t === CD.tab));
   $('#cdMonthLbl').textContent = CD.tab === 'trend' ? 'Son ay' : 'Ay';
@@ -4761,8 +4764,9 @@ function printCount(c, L, lineTotal, edit) {
   printDoc(c.count_number, body);
 }
 $('#cntBlankBtn').onclick = () => {
-  const whId = prompt('Hangi depo? ' + S.ref.warehouses.map((w, i) => `${i + 1}) ${w.name}`).join('  '), '1'); if (!whId) return;
-  const w = S.ref.warehouses[Number(whId) - 1]; if (!w) return;
+  const WA = whActive();
+  const whId = prompt('Hangi depo? ' + WA.map((w, i) => `${i + 1}) ${w.name}`).join('  '), '1'); if (!whId) return;
+  const w = WA[Number(whId) - 1]; if (!w) return;
   const items = S.items.filter(i => i.is_active).sort((a, b) => (a.category_name || '').localeCompare(b.category_name || '', 'tr') || a.item_name.localeCompare(b.item_name, 'tr'));
   const body = printHead('Sayım Listesi (elle doldurulacak)', null, w.name, today()) +
     `<table><thead><tr><th>Kod</th><th>Kalem</th><th>Kategori</th><th>Temel birim</th><th style="width:22%">Sayılan (birimiyle)</th><th style="width:18%">Not</th></tr></thead><tbody>
