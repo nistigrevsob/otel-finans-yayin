@@ -139,6 +139,7 @@
   .env-badge.test{background:#fff1d6;color:#9a5b00;border:1px solid #f0c36b}
   .env-badge.live{background:var(--ok-soft);color:var(--ok);border:1px solid #9fd3b0}
   .env-tag.test{font-size:11px;font-weight:700;background:#f0a020;color:#fff;padding:1px 6px;border-radius:4px;vertical-align:2px}
+  tr.sel td{background:var(--accent-soft)}
 </style>
 </head>
 <body>
@@ -201,6 +202,7 @@
       <button data-page="counts">Ay sonu sayımı</button>
       <button data-page="countdiff">Sayım farkları</button>
       <button data-page="consumption">Tüketim raporu</button>
+      <button data-page="staffmeal">Personel yemeği</button>
       <button data-page="costreport">Cost raporu</button>
       <button data-page="prices">Alış fiyatları</button>
     </nav>
@@ -294,6 +296,7 @@
         <label class="chk">Tarih <input type="date" id="purFrom" style="width:auto"> – <input type="date" id="purTo" style="width:auto"></label>
         <div class="spacer"></div>
         <button class="btn" id="openingBtn">+ Açılış stoğu</button>
+        <button class="btn" id="newRcptBtn" title="Nakit ya da kredi kartıyla ödenen market, akaryakıt, otopark gibi fişler (KDV dahil girilir)">+ Fiş girişi</button>
         <button class="btn" id="newExpBtn" title="Elektrik, kira, nakliye, bakım gibi stoğa girmeyen faturalar">+ Gider faturası</button>
         <button class="btn" id="newRetBtn" title="Tedarikçiye kestiğiniz iade faturası: stoktan düşer, cari borcu azaltır">+ İade faturası</button>
         <button class="btn primary" id="newPurBtn">+ Yeni alış faturası</button>
@@ -301,7 +304,7 @@
       <div class="tablewrap"><table>
         <thead><tr><th>Tarih</th><th>Fatura no</th><th>Tedarikçi</th><th class="num">Ara toplam</th><th class="num">KDV</th><th class="num">Genel toplam</th><th>Vade</th><th>Durum</th><th>Muhasebe fişi</th></tr></thead>
         <tbody id="purBody"></tbody></table></div>
-      <div class="note">"Kaydet ve işle" ile stok satırları depoya girer, tedarikçi borçlanır ve muhasebe fişi kesinleşir. Stoğa girmeyen faturalar (elektrik, kira, nakliye…) için "Gider faturası" kullanın; bir faturada stok ve gider satırı birlikte de olabilir. Açılış stoğu yalnız programa geçişte kullanılır.</div>
+      <div class="note">"Kaydet ve işle" ile stok satırları depoya girer, tedarikçi borçlanır ve muhasebe fişi kesinleşir. Stoğa girmeyen faturalar (elektrik, kira, nakliye…) için "Gider faturası" kullanın; bir faturada stok ve gider satırı birlikte de olabilir. Nakit ya da kredi kartıyla ödenen fişler için "Fiş girişi": tutarlar KDV dahil girilir, ödeme aynı anda kaydedilir. Açılış stoğu yalnız programa geçişte kullanılır.</div>
     </div>
 
     <!-- Satış faturaları -->
@@ -646,6 +649,24 @@
         <tbody id="tkBody"></tbody><tfoot id="crFoot"></tfoot></table></div>
       <div class="note">Net tüketim = devir + alış ± transfer − kapanış (sayılan). Olması gereken = devir + alış ± transfer − kayıtlı çıkışlar. Fark = sayılan − olması gereken (eksi: eksik, artı: fazla). Değerler dönemin ağırlıklı ortalama maliyetiyle. Satıra tıklayınca hareketler açılır.</div>
     </div>
+    <!-- Personel yemeği (25.12.2026) -->
+    <div id="page-staffmeal" class="hidden">
+      <div class="toolbar">
+        <select id="smWh"></select>
+        <label class="chk">Son <select id="smN" style="width:auto"><option value="3">3</option><option value="6" selected>6</option><option value="12">12</option></select> ay</label>
+        <div class="spacer"></div>
+        <button class="btn" id="smXls">Excel'e aktar</button>
+      </div>
+      <div class="kpis" id="smKpis" style="grid-template-columns:repeat(4,1fr)"></div>
+      <div class="tablewrap"><table>
+        <thead><tr><th>Ay</th><th></th><th class="num">Maliyet (₺)</th><th class="num">Kalem</th><th class="num">Personel</th><th class="num">Kişi başı aylık</th><th class="num">Kişi başı günlük</th><th class="num">Tüketimdeki payı</th></tr></thead>
+        <tbody id="smBody"></tbody><tfoot id="smFoot"></tfoot></table></div>
+      <h3 id="smDetHead" style="margin-top:18px"></h3>
+      <div class="tablewrap"><table>
+        <thead><tr><th>Kalem</th><th>Kategori</th><th class="num">Miktar</th><th>Birim</th><th class="num">Ort. maliyet</th><th class="num">Tutar (₺)</th><th class="num">Pay</th></tr></thead>
+        <tbody id="smDetBody"></tbody></table></div>
+      <div class="note">Çıkış fişlerinde "Personel yemeği" nedeniyle düşülen malzemeler, o ayın ortalama maliyetiyle. Açık ayda rakamlar sayım ve kapanışla kesinleşir. Kişi sayısı personel kartlarındaki işe giriş / çıkış tarihlerinden; kişi başı günlük = aylık ÷ ayın gün sayısı. Bir aya tıklayınca kalem dökümü açılır. Seçili dönem ve öncesindeki aylar gösterilir.</div>
+    </div>
     <!-- Sayım farkları (36G) -->
     <div id="page-countdiff" class="hidden">
       <div class="subtabs" id="cdTabs"><button data-t="list" class="active">Ay görünümü</button><button data-t="trend">Son 6 ay (kalem bazında)</button></div>
@@ -921,9 +942,10 @@ function datesToPeriod() {
 $('#periodSel').addEventListener('change', async e => { S.period = Number(e.target.value); datesToPeriod(); await Promise.all([loadStock(), loadRecipes()]); if (!$('#page-onhand').classList.contains('hidden')) loadOnHand();
   if (!$('#page-countdiff').classList.contains('hidden')) loadCountDiff().catch(e => toast(e.message, true));
   if (!$('#page-counts').classList.contains('hidden')) loadCounts().catch(e => toast(e.message, true));
-  if (!$('#page-consumption').classList.contains('hidden')) loadConsumption().catch(e => toast(e.message, true)); });
+  if (!$('#page-consumption').classList.contains('hidden')) loadConsumption().catch(e => toast(e.message, true));
+  if (!$('#page-staffmeal').classList.contains('hidden')) loadStaffMeal().catch(e => toast(e.message, true)); });
 
-const STOCK_PAGES = ['stock', 'recipes', 'preps', 'transfers', 'issues', 'salesentry', 'onhand', 'stockledger', 'counts', 'countdiff', 'consumption', 'costreport', 'prices'];
+const STOCK_PAGES = ['stock', 'recipes', 'preps', 'transfers', 'issues', 'salesentry', 'onhand', 'stockledger', 'counts', 'countdiff', 'consumption', 'staffmeal', 'costreport', 'prices'];
 let lastStockPage = 'stock';
 $('#mainNav button[data-group=stock]').addEventListener('click', () => showPage(lastStockPage));
 document.querySelectorAll('nav button[data-page]').forEach(b => b.addEventListener('click', () => showPage(b.dataset.page)));
@@ -933,8 +955,8 @@ function showPage(page) {
   document.querySelectorAll('nav button').forEach(x => x.classList.remove('active')); b.classList.add('active');
   if (inStock) $('#mainNav button[data-group=stock]').classList.add('active');
   $('#subNav').classList.toggle('hidden', !inStock);
-  ['dashboard', 'stock', 'recipes', 'preps', 'purchases', 'sales', 'zreports', 'payroll', 'finance', 'closing', 'transfers', 'issues', 'salesentry', 'onhand', 'journals', 'counts', 'countdiff', 'consumption', 'costreport', 'stockledger', 'accounts', 'reports', 'prices'].forEach(p => $('#page-' + p).classList.toggle('hidden', p !== b.dataset.page));
-  const loaders = { dashboard: loadDashboard, preps: loadPreps, purchases: loadPurchases, sales: loadSales, zreports: loadZReports, payroll: loadPayroll, finance: loadFinance, closing: loadClosing, transfers: () => loadDocs('transfer'), issues: () => loadDocs('cikis'), salesentry: loadSalesEntries, onhand: loadOnHand, journals: loadJournals, counts: loadCounts, countdiff: loadCountDiff, consumption: loadConsumption, costreport: loadCostReport, stockledger: loadStockLedger, accounts: loadAccountsPage, reports: loadReports, prices: loadPrices };
+  ['dashboard', 'stock', 'recipes', 'preps', 'purchases', 'sales', 'zreports', 'payroll', 'finance', 'closing', 'transfers', 'issues', 'salesentry', 'onhand', 'journals', 'counts', 'countdiff', 'consumption', 'staffmeal', 'costreport', 'stockledger', 'accounts', 'reports', 'prices'].forEach(p => $('#page-' + p).classList.toggle('hidden', p !== b.dataset.page));
+  const loaders = { dashboard: loadDashboard, preps: loadPreps, purchases: loadPurchases, sales: loadSales, zreports: loadZReports, payroll: loadPayroll, finance: loadFinance, closing: loadClosing, transfers: () => loadDocs('transfer'), issues: () => loadDocs('cikis'), salesentry: loadSalesEntries, onhand: loadOnHand, journals: loadJournals, counts: loadCounts, countdiff: loadCountDiff, staffmeal: loadStaffMeal, consumption: loadConsumption, costreport: loadCostReport, stockledger: loadStockLedger, accounts: loadAccountsPage, reports: loadReports, prices: loadPrices };
   return loaders[b.dataset.page] ? loaders[b.dataset.page]().catch(e => toast(e.message, true)) : Promise.resolve();
 }
 
@@ -946,6 +968,7 @@ const gsNorm = t => String(t).toLocaleLowerCase('tr').replace(/ı/g, 'i').replac
 const GS_ACT = [
   ['Alış faturaları', 'purchases', 'fatura giriş girişi listesi gelen tedarikçi'],
   ['Yeni alış faturası gir', 'purchases', 'fatura giriş girişi ekle mal alım', '', '#newPurBtn'],
+  ['Fiş girişi (nakit / kredi kartı)', 'purchases', 'fiş fis market peşin nakit kredi kartı akaryakıt benzin otopark masraf gider kasa', '', '#newRcptBtn'],
   ['Gider faturası gir', 'purchases', 'fatura giriş girişi elektrik su telefon kira komisyon masraf', '', '#newExpBtn'],
   ['İade faturası kes', 'purchases', 'fatura iade giriş depozito geri', '', '#newRetBtn'],
   ['Açılış stoğu', 'purchases', 'devir ilk stok giriş', '', '#openingBtn'],
@@ -965,6 +988,7 @@ const GS_ACT = [
   ['Stok mizanı', 'stockledger', 'hareket giriş çıkış'],
   ['Depolar arası transfer', 'transfers', 'sevk depo'],
   ['Çıkış fişi', 'issues', 'fire zayi personel yemeği ikram'],
+  ['Personel yemeği maliyeti (aylık)', 'staffmeal', 'personel yemek yemekhane maliyet aylık kişi başı rapor'],
   ['Satış girişi', 'salesentry', 'adisyon pos satılan ürün'],
   ['Tüketim raporu', 'consumption', 'kullanım'],
   ['Cost raporu', 'costreport', 'maliyet food beverage'],
@@ -1041,6 +1065,7 @@ function fillFilters() {
   $('#slWh').innerHTML = '<option value="">Tüm depolar</option>' + S.ref.warehouses.map(w => `<option value="${w.id}">${esc(w.name)}</option>`).join('');
   $('#slCat').innerHTML = catOptions(null, '<option value="">Tüm kategoriler</option>');
   $('#crWh').innerHTML = '<option value="">Tüm depolar</option>' + S.ref.warehouses.map(w => `<option value="${w.id}">${esc(w.name)}</option>`).join('');
+  if ($('#smWh')) $('#smWh').innerHTML = '<option value="">Tüm depolar</option>' + S.ref.warehouses.map(w => `<option value="${w.id}">${esc(w.name)}</option>`).join('');
   $('#crCat').innerHTML = '<option value="">Tüm kategoriler</option>' + S.ref.categories.map(c => `<option value="${esc(catLabel(c))}">${'\u00a0\u00a0'.repeat(catDepth(c))}${esc(catDepth(c) ? c.name : c.name.toLocaleUpperCase('tr'))}</option>`).join('');
   $('#ohWh').innerHTML = '<option value="">Tüm depolar</option>' + S.ref.warehouses.map(w => `<option value="${w.id}">${esc(w.name)}</option>`).join('');
   $('#stockCatFilter').innerHTML = catOptions(null, '<option value="">Tüm kategoriler</option>');
@@ -1609,18 +1634,19 @@ const kindTag = k => ({ alis: '<span class="tag ok">Alış</span>', acilis: '<sp
 /* ============ STOK GİRİŞİ (ALIŞ FATURASI) ============ */
 async function loadPurchases() {
   const rg = { p_company_id: S.company.company_id, p_from: $('#purFrom').value || null, p_to: $('#purTo').value || null };
-  const [pur, ret] = await Promise.all([rpc('purchase_invoices_list', rg), rpc('purchase_returns_list', rg)]);
-  const rows = pur.concat(ret.map(r => ({ ...r, ret: true, subtotal: -r.subtotal, vat_total: -r.vat_total, grand_total: -r.grand_total }))).sort((a, b) => a.invoice_date < b.invoice_date ? 1 : a.invoice_date > b.invoice_date ? -1 : b.id - a.id);
+  const [pur, ret, rc] = await Promise.all([rpc('purchase_invoices_list', rg), rpc('purchase_returns_list', rg), rpc('receipts_info', rg).catch(() => [])]);
+  const RC = {}; rc.forEach(x => RC[x.invoice_id] = x);
+  const rows = pur.map(r => RC[r.id] ? { ...r, rc: RC[r.id] } : r).concat(ret.map(r => ({ ...r, ret: true, subtotal: -r.subtotal, vat_total: -r.vat_total, grand_total: -r.grand_total }))).sort((a, b) => a.invoice_date < b.invoice_date ? 1 : a.invoice_date > b.invoice_date ? -1 : b.id - a.id);
   const q = $('#purSearch').value.toLocaleLowerCase('tr');
-  const f = rows.filter(r => !q || (r.invoice_number + ' ' + r.partner_name).toLocaleLowerCase('tr').includes(q));
+  const f = rows.filter(r => !q || (r.invoice_number + ' ' + r.partner_name + (r.rc ? ' fiş ' + r.rc.treasury_name : '')).toLocaleLowerCase('tr').includes(q));
   const st = r => r.status === 'posted' ? (r.cancel_pending ? '<span class="tag warn">İptal talebi</span>' : '<span class="tag ok">İşlendi</span>')
     : r.status === 'cancelled' ? '<span class="tag">İptal</span>' : '<span class="tag warn">Taslak</span>';
   $('#purBody').innerHTML = f.length ? f.map(r => `<tr class="click ${r.status === 'cancelled' ? 'inactive' : ''}" data-id="${r.id}">
-    <td>${fmtDate(r.invoice_date)}</td><td>${esc(r.invoice_number)}${r.ret ? ' <span class="tag bad">İade</span>' : ''}</td><td>${esc(r.partner_name)}</td>
+    <td>${fmtDate(r.invoice_date)}</td><td>${esc(r.invoice_number)}${r.ret ? ' <span class="tag bad">İade</span>' : ''}${r.rc ? ` <span class="tag" title="${esc(r.rc.treasury_name)}">Fiş · ${r.rc.treasury_kind === 'company_card' ? 'kredi kartı' : r.rc.treasury_kind === 'bank' ? 'banka' : 'nakit'}</span>` : ''}</td><td>${esc(r.partner_name)}</td>
     <td class="num">${tl(r.subtotal)}</td><td class="num">${tl(r.vat_total)}</td><td class="num"><b>${tl(r.grand_total)}</b></td>
     <td>${fmtDate(r.due_date)}</td><td>${st(r)}</td><td class="muted">${esc(r.journal_number || '')}</td></tr>`).join('')
     : '<tr><td colspan="9" class="empty">Bu tarih aralığında alış faturası yok</td></tr>';
-  $('#purBody').querySelectorAll('tr[data-id]').forEach(tr => tr.onclick = () => invoiceForm(Number(tr.dataset.id)));
+  $('#purBody').querySelectorAll('tr[data-id]').forEach(tr => tr.onclick = () => (RC[Number(tr.dataset.id)] ? receiptForm : invoiceForm)(Number(tr.dataset.id)));
 }
 let EXP_ACCOUNTS = null, SUPPLIERS = [];
 async function loadSuppliers() { SUPPLIERS = await rpc('partners_list', { p_company_id: S.company.company_id, p_type: null }); }
@@ -1638,6 +1664,7 @@ async function invoiceForm(id, startType) {
     await loadSuppliers();
     if (id) inv = await rpc('purchase_invoice_detail', { p_company_id: S.company.company_id, p_invoice_id: id });
   } catch (e) { toast(e.message, true); return; }
+  if (inv && inv.receipt_treasury_id) return receiptForm(id);
   const ro = inv && inv.status !== 'draft', ret = inv ? !!inv.is_return : startType === 'return';
   const head = inv ? { partner_id: inv.partner_id, number: inv.invoice_number, date: inv.invoice_date, due: inv.due_date, desc: inv.description || '' }
                    : { partner_id: null, number: '', date: today(), due: '', desc: '' };
@@ -1864,6 +1891,143 @@ async function invoiceForm(id, startType) {
     if (!diffOk()) return;
     if (ret ? !confirm('İade faturası işlensin mi? Mallar depodan düşer, cari borcunuz azalır ve muhasebe fişi oluşur.') : !confirm('Fatura işlensin mi? Stoklar depolara girer, cari borç ve muhasebe fişi taslağı oluşur. İşlenen fatura değiştirilemez (hata olursa iptal talebi açılır).')) return;
     try { const nid = await save(); const t = await rpc('purchase_invoice_post', { p_company_id: S.company.company_id, p_invoice_id: nid }); toast(t); loadPurchases(); loadStock(); invoiceForm(nid); }
+    catch (e) { msg(e.message, true); }
+  };
+}
+
+/* ============ FİŞ GİRİŞİ (25.12.2026) ============
+   Nakit / kredi kartı ile ödenen alımlar. Satırlar KDV dahil girilir; KDV kendiliğinden ayrılır.
+   Kayıt: "Peşin alımlar (fiş)" carisine (ya da seçilen tedarikçiye) alış faturası + aynı anda seçilen kasa / şirket kartından ödeme. */
+const RCPT_KINDS = { cash: 'Nakit (kasa)', company_card: 'Kredi kartı (şirket kartı)', bank: 'Banka' };
+// KDV dahil tutardan KDV hariç tutar: hariç + yuvarlanmış KDV = dahil tutar (veritabanındaki hotel_core.gross_to_net ile aynı)
+function grossToNet(g, r) {
+  g = Math.round((Number(g) || 0) * 100) / 100; r = Number(r) || 0;
+  const c = Math.round(g / (1 + r / 100) * 100) / 100;
+  for (const d of [0, -0.01, 0.01, -0.02, 0.02]) { const n = Math.round((c + d) * 100) / 100; if (n >= 0 && Math.round((n + Math.round(n * r) / 100) * 100) / 100 === g) return n; }
+  return c;
+}
+async function receiptForm(id) {
+  let inv = null, TR = [];
+  try {
+    if (!EXP_ACCOUNTS) EXP_ACCOUNTS = await rpc('expense_accounts', { p_company_id: S.company.company_id });
+    await loadSuppliers();
+    TR = await rpc('treasury_accounts_list', { p_company_id: S.company.company_id });
+    if (id) inv = await rpc('purchase_invoice_detail', { p_company_id: S.company.company_id, p_invoice_id: id });
+  } catch (e) { toast(e.message, true); return; }
+  const ro = inv && inv.status !== 'draft';
+  const pays = TR.filter(t => RCPT_KINDS[t.kind] && (t.is_active || (inv && t.id === inv.receipt_treasury_id)));
+  const no = inv ? String(inv.invoice_number).replace(/^FİŞ-\d{6}-/, '') : '';
+  const isPesin = !inv || inv.partner_name === 'Peşin alımlar (fiş)';
+  const lines = inv ? inv.lines.map(l => ({ line_type: l.line_type, stock_item_id: l.stock_item_id, warehouse_id: l.warehouse_id, account_id: l.account_id,
+      description: l.description, quantity: Number(l.quantity), unit: l.unit, total: Math.round((Number(l.net_amount) + Number(l.vat_amount)) * 100) / 100, vat_rate: Number(l.vat_rate) }))
+    : [{ line_type: 'expense', account_id: null, description: '', quantity: 1, total: null, vat_rate: 20 }];
+  const payOpts = sel => '<option value="">Seçin…</option>' + Object.keys(RCPT_KINDS).map(k => {
+    const g = pays.filter(t => t.kind === k); if (!g.length) return '';
+    return `<optgroup label="${RCPT_KINDS[k]}">${g.map(t => `<option value="${t.id}" ${t.id === sel ? 'selected' : ''}>${esc(t.name)}${t.is_active ? '' : ' (pasif)'}</option>`).join('')}</optgroup>`; }).join('');
+  const supPayable = sel => '<option value="">— Peşin alımlar (fiş) —</option>' + SUPPLIERS.filter(s => s.payable_account && (s.is_active || s.id === sel) && s.legal_name !== 'Peşin alımlar (fiş)')
+    .sort((a, b) => a.legal_name.localeCompare(b.legal_name, 'tr')).map(s => `<option value="${s.id}" ${s.id === sel ? 'selected' : ''}>${pLabel(s.payable_account, s.legal_name, s.partner_code)}</option>`).join('');
+  const d = openDrawer(`
+    <div class="drawer-head"><h2>${inv ? 'Fiş ' + esc(inv.invoice_number) : 'Yeni fiş girişi'}</h2>
+      ${ro ? `<span class="tag ${inv.status === 'posted' ? 'ok' : ''}">${inv.status === 'posted' ? 'İşlendi' : 'İptal'}</span>` : inv ? '<span class="tag warn">Taslak</span>' : ''}
+      <button class="btn" data-x>Kapat</button></div>
+    ${ro && inv.journal_number ? `<div class="muted">Muhasebe fişi: ${esc(inv.journal_number)}${inv.receipt_payment_journal ? ' · ödeme fişi ' + esc(inv.receipt_payment_journal) : ''}</div>` : ''}
+    <div class="grid">
+      <div><label>Ödeme (nakit / kredi kartı)</label><select id="rPay" data-nosearch ${ro ? 'disabled' : ''}>${payOpts(inv ? inv.receipt_treasury_id : null)}</select></div>
+      <div><label>Fiş no (boşsa sıra verilir)</label><input id="rNo" value="${esc(no)}" ${ro ? 'disabled' : ''}></div>
+      <div><label>Fiş tarihi</label><input id="rDate" type="date" value="${inv ? inv.invoice_date : today()}" ${ro ? 'disabled' : ''}></div>
+      <div><label>Satıcı / açıklama</label><input id="rDesc" placeholder="ör. Migros — temizlik malzemesi" value="${esc(inv ? inv.description || '' : '')}" ${ro ? 'disabled' : ''}></div>
+      <div class="span2"><label>Tedarikçi carisi (isteğe bağlı — boşsa "Peşin alımlar")</label><select id="rSup" ${ro ? 'disabled' : ''}>${supPayable(inv && !isPesin ? inv.partner_id : null)}</select></div>
+    </div>
+    ${pays.length ? '' : '<div class="note" style="border-color:var(--warn)"><b>Ödeme hesabı yok.</b> Kasa & Banka › "+ Yeni kasa / banka hesabı" ile kasa ya da Tür: "Şirket kartı" açın.</div>'}
+    <h3>Satırlar (tutarlar KDV dahil)</h3>
+    <div class="tablewrap"><table class="lines"><thead><tr><th>Tür</th><th>Kalem / Gider hesabı</th><th>Depo</th><th class="num">Miktar</th><th>Birim</th>
+      <th class="num">KDV dahil tutar</th><th class="num">KDV %</th><th class="num">KDV hariç</th><th class="num">KDV</th><th></th></tr></thead>
+      <tbody id="rLines"></tbody></table></div>
+    ${ro ? '' : '<div style="margin-top:8px"><button class="btn small" id="rAddExp">+ Gider satırı</button> <button class="btn small" id="rAddStock">+ Stok satırı</button></div>'}
+    <div class="kpis" id="rTotals" style="grid-template-columns:repeat(4,1fr)"></div>
+    <div class="note">Fişteki satır tutarını <b>KDV dahil</b> yazın, KDV oranını seçin; KDV hariç tutar ve KDV kendiliğinden ayrılır. Stok satırları seçilen depoya girer (ortalama maliyete KDV hariç tutarla katılır), gider satırları seçilen gider hesabına yazılır. "Kaydet ve işle" ile fişin muhasebe kaydı ve seçilen kasa / kredi kartından ödemesi birlikte oluşur; cari bakiyesi sıfır kalır.</div>
+    <div class="footer-actions"><div class="msg" id="rMsg"></div>
+      ${inv ? '<button class="btn" id="rPrint">Yazdır</button>' : ''}
+      ${ro ? (inv.status === 'posted' ? (monthOpen(inv.invoice_date) ? (S.ref.can_approve ? '<button class="btn" id="rDelete">Sil</button><button class="btn" id="rUnpost" title="Stok hareketleri, muhasebe fişi ve ödeme silinir; fiş düzenlenip yeniden işlenir">Taslağa al (düzelt)</button>' : '') : '<button class="btn" id="rCancelReq" title="Kapanmış ay: ters kayıtla iptal (ödeme de ters kayda alınır)">İptal talebi aç</button>') : '')
+           : (inv ? '<button class="btn" id="rDelete">Sil</button>' : '') + '<button class="btn" id="rSaveDraft">Taslak kaydet</button><button class="btn primary" id="rPost">Kaydet ve işle</button>'}</div>`);
+  d.classList.add('wide');
+  d.querySelector('[data-x]').onclick = closeDrawer;
+  const msg = (t, err) => { const m = d.querySelector('#rMsg'); m.className = 'msg ' + (err ? 'err' : 'ok'); m.textContent = t; };
+  const calc = l => { const g = Math.round((Number(l.total) || 0) * 100) / 100; const net = grossToNet(g, l.vat_rate); return { g, net, vat: Math.round((g - net) * 100) / 100 }; };
+  function draw() {
+    const body = d.querySelector('#rLines');
+    body.innerHTML = lines.map((l, i) => {
+      const isStock = l.line_type === 'stock'; const it = S.items.find(x => x.id === l.stock_item_id); const c = calc(l);
+      return `<tr data-i="${i}">
+        <td>${isStock ? '<span class="tag ok">Stok</span>' : '<span class="tag">Gider</span>'}</td>
+        <td>${isStock ? `<select data-f="item" ${ro ? 'disabled' : ''}>${itemOptions(l.stock_item_id, true)}</select>`
+          : `<select data-f="acc" ${ro ? 'disabled' : ''}><option value="">Gider hesabı seçin…</option>${EXP_ACCOUNTS.map(a => `<option value="${a.id}" ${a.id === l.account_id ? 'selected' : ''}>${esc(a.account_code)} ${esc(a.account_name)}</option>`).join('')}</select>
+             <input data-f="desc" placeholder="Açıklama (ör. deterjan, otopark)" style="margin-top:4px" value="${esc(l.description || '')}" ${ro ? 'disabled' : ''}>`}</td>
+        <td>${isStock ? `<select data-f="wh" ${ro ? 'disabled' : ''}>${whOptions(l.warehouse_id)}</select>` : '–'}</td>
+        <td class="num"><input data-f="qty" class="w-qty" style="text-align:right" value="${plain(l.quantity)}" ${ro ? 'disabled' : ''}></td>
+        <td>${isStock ? `<select data-f="unit" class="w-unit" ${ro ? 'disabled' : ''}>${unitOptions(it, l.unit)}</select>` : '–'}</td>
+        <td class="num"><input data-f="total" style="width:110px;text-align:right" value="${plain(l.total)}" placeholder="0,00" ${ro ? 'disabled' : ''}></td>
+        <td class="num"><select data-f="vat" style="width:70px" ${ro ? 'disabled' : ''}>${[0, 1, 10, 20].map(v => `<option ${Number(l.vat_rate) === v ? 'selected' : ''}>${v}</option>`).join('')}</select></td>
+        <td class="num">${tl(c.net)}</td><td class="num">${tl(c.vat)}</td>
+        <td>${ro ? '' : '<button class="btn small link" data-f="del">sil</button>'}</td></tr>`;
+    }).join('') || '<tr><td colspan="10" class="empty">Satır ekleyin</td></tr>';
+    if (!ro) body.querySelectorAll('tr[data-i]').forEach(tr => {
+      const l = lines[Number(tr.dataset.i)]; const q = s => tr.querySelector(`[data-f=${s}]`);
+      if (q('item')) q('item').onchange = e => { l.stock_item_id = num(e.target.value); const it = S.items.find(x => x.id === l.stock_item_id); l.unit = it ? it.base_unit : ''; draw(); };
+      if (q('acc')) q('acc').onchange = e => { l.account_id = num(e.target.value); if (!l.description) { const a = EXP_ACCOUNTS.find(x => x.id === l.account_id); if (a) { l.description = a.account_name; draw(); } } };
+      if (q('desc')) q('desc').onchange = e => { l.description = e.target.value; };
+      if (q('wh')) q('wh').onchange = e => { l.warehouse_id = num(e.target.value); };
+      if (q('unit')) q('unit').onchange = e => { l.unit = e.target.value; };
+      q('qty').onchange = e => { l.quantity = numIn(e.target.value); draw(); };
+      q('total').onchange = e => { l.total = numIn(e.target.value); draw(); };
+      q('vat').onchange = e => { l.vat_rate = Number(e.target.value); draw(); };
+      q('del').onclick = () => { lines.splice(Number(tr.dataset.i), 1); draw(); };
+    });
+    let net = 0, vat = 0, g = 0; const byRate = {};
+    lines.forEach(l => { const c = calc(l); net += c.net; vat += c.vat; g += c.g; if (c.vat) byRate[l.vat_rate] = (byRate[l.vat_rate] || 0) + c.vat; });
+    d.querySelector('#rTotals').innerHTML = `<div class="kpi"><span>KDV hariç</span><b>${tl(net)}</b></div>
+      <div class="kpi"><span>KDV</span><b>${tl(vat)}</b><span>${Object.keys(byRate).sort((a, b) => a - b).map(r => '%' + r + ': ' + nf(byRate[r])).join(' · ')}</span></div>
+      <div class="kpi"><span>Ödenen (KDV dahil)</span><b>${tl(g)}</b></div><div class="kpi"><span>Satır</span><b>${lines.length}</b></div>`;
+  }
+  draw();
+  if (d.querySelector('#rPrint')) d.querySelector('#rPrint').onclick = () => printInvoice(inv);
+  const rDel = d.querySelector('#rDelete');
+  if (rDel) rDel.onclick = async () => { if (!confirm(`Fiş ${inv.invoice_number} silinsin mi?${inv.status === 'posted' ? ' Stok hareketleri, muhasebe fişi ve ödeme kaydı da silinir.' : ''}`)) return;
+    try { toast(await rpc('purchase_invoice_delete', { p_company_id: S.company.company_id, p_invoice_id: inv.id, p_reason: 'Ekrandan silindi' })); closeDrawer(); loadPurchases(); loadStock(); } catch (e) { msg(e.message, true); } };
+  const rUn = d.querySelector('#rUnpost');
+  if (rUn) rUn.onclick = async () => { if (!confirm(`Fiş ${inv.invoice_number} taslağa alınsın mı? Stok hareketleri, muhasebe fişi ve ödeme silinir; düzeltip yeniden "Kaydet ve işle" dersiniz.`)) return;
+    try { toast(await rpc('purchase_invoice_unpost', { p_company_id: S.company.company_id, p_invoice_id: inv.id, p_reason: 'Düzeltme için taslağa alındı' })); loadPurchases(); loadStock(); receiptForm(inv.id); } catch (e) { msg(e.message, true); } };
+  if (ro) {
+    const c = d.querySelector('#rCancelReq');
+    if (c) c.onclick = async () => { const reason = prompt('İptal nedeni (zorunlu):'); if (!reason) return;
+      try { toast(await rpc('cancel_request_create', { p_doc_type: 'invoice', p_doc_id: inv.id, p_reason: reason })); closeDrawer(); loadPurchases(); } catch (e) { msg(e.message, true); } };
+    return;
+  }
+  const whDef = () => (lines.find(x => x.warehouse_id) || {}).warehouse_id || (S.ref.warehouses[0] || {}).id;
+  d.querySelector('#rAddExp').onclick = () => { lines.push({ line_type: 'expense', account_id: null, description: '', quantity: 1, total: null, vat_rate: 20 }); draw(); };
+  d.querySelector('#rAddStock').onclick = () => { lines.push({ line_type: 'stock', stock_item_id: null, warehouse_id: whDef(), quantity: null, unit: '', total: null, vat_rate: 20 }); draw(); };
+  async function save() {
+    const pay = num(d.querySelector('#rPay').value); if (!pay) throw new Error('Ödeme hesabını seçin (kasa ya da kredi kartı).');
+    const clean = lines.filter(l => l.line_type === 'stock' ? l.stock_item_id : (l.account_id || l.description || l.total));
+    if (!clean.length) throw new Error('En az bir satır girin.');
+    clean.forEach((l, i) => {
+      if (l.line_type === 'expense' && !l.account_id) throw new Error(`Satır ${i + 1}: gider hesabı seçin.`);
+      if (!(Number(l.total) > 0)) throw new Error(`Satır ${i + 1}: KDV dahil tutarı yazın.`);
+      if (!(Number(l.quantity) > 0)) throw new Error(`Satır ${i + 1}: miktarı yazın.`);
+    });
+    return rpc('receipt_save', { p_company_id: S.company.company_id, p_id: inv ? inv.id : null, p_receipt_no: d.querySelector('#rNo').value || null,
+      p_date: d.querySelector('#rDate').value || null, p_treasury_id: pay, p_description: d.querySelector('#rDesc').value || null,
+      p_partner_id: num(d.querySelector('#rSup').value),
+      p_lines: clean.map(l => ({ line_type: l.line_type, stock_item_id: l.stock_item_id || null, warehouse_id: l.line_type === 'stock' ? l.warehouse_id : null,
+        unit: l.line_type === 'stock' ? (l.unit || null) : null, account_id: l.line_type === 'stock' ? null : l.account_id,
+        description: l.description || (l.line_type === 'stock' ? null : ((EXP_ACCOUNTS.find(a => a.id === l.account_id) || {}).account_name || null)),
+        quantity: l.quantity, total: l.total, vat_rate: l.vat_rate })) });
+  }
+  d.querySelector('#rSaveDraft').onclick = async () => { try { const nid = await save(); toast('Fiş taslak kaydedildi'); loadPurchases(); receiptForm(nid); } catch (e) { msg(e.message, true); } };
+  d.querySelector('#rPost').onclick = async () => {
+    const payName = (d.querySelector('#rPay').selectedOptions[0] || {}).textContent || '';
+    if (!confirm(`Fiş işlensin mi? Stok satırları depoya girer, muhasebe fişi oluşur ve ${payName ? '"' + payName + '" hesabından ' : ''}ödeme kaydedilir.`)) return;
+    try { const nid = await save(); toast(await rpc('receipt_post', { p_company_id: S.company.company_id, p_id: nid })); loadPurchases(); loadStock(); receiptForm(nid); }
     catch (e) { msg(e.message, true); }
   };
 }
@@ -4038,6 +4202,7 @@ $('#purSearch').addEventListener('input', () => loadPurchases().catch(() => {}))
 ['ohSearch', 'ohWh', 'ohLow'].forEach(i => $('#' + i).addEventListener('input', () => loadOnHand().catch(e => toast(e.message, true))));
 $('#newPurBtn').onclick = () => invoiceForm(null);
 $('#newExpBtn').onclick = () => invoiceForm(null, 'expense');
+$('#newRcptBtn').onclick = () => receiptForm(null);
 $('#newRetBtn').onclick = () => invoiceForm(null, 'return');
 $('#openingBtn').onclick = () => openingForm();
 $('#newTrfBtn').onclick = transferForm;
@@ -4093,9 +4258,9 @@ function printStockDoc(d) {
 }
 
 function printInvoice(inv) {
-  const body = printHead(inv.is_return ? 'Alış İade Faturası (Stok Çıkış)' : 'Alış Faturası (Stok Giriş)', null, inv.invoice_number, inv.invoice_date) +
+  const body = printHead(inv.is_return ? 'Alış İade Faturası (Stok Çıkış)' : inv.receipt_treasury_id ? 'Fiş — Peşin Alım' : 'Alış Faturası (Stok Giriş)', null, inv.invoice_number, inv.invoice_date) +
     (inv.status === 'cancelled' ? '<div class="cancel">İPTAL EDİLDİ</div>' : '') +
-    `<div class="meta"><div><span>Tedarikçi</span>${esc(inv.partner_name)}</div><div><span>Vade</span>${fmtDate(inv.due_date)}</div>
+    `<div class="meta"><div><span>Tedarikçi</span>${esc(inv.partner_name)}</div><div>${inv.receipt_treasury_id ? `<span>Ödeme</span>${esc(inv.receipt_treasury_name || '')}` : `<span>Vade</span>${fmtDate(inv.due_date)}`}</div>
       <div><span>Muhasebe fişi</span>${esc(inv.journal_number || '–')}</div><div style="grid-column:span 3"><span>Açıklama</span>${esc(inv.description || '')}</div></div>
     <table><thead><tr><th>#</th><th>Kalem / Açıklama</th><th>Depo</th><th class="n">Miktar</th><th>Birim</th><th class="n">Birim fiyat</th><th class="n">İsk.</th><th class="n">Net</th><th class="n">KDV %</th><th class="n">KDV</th></tr></thead><tbody>
     ${inv.lines.map((l, i) => `<tr><td>${i + 1}</td><td>${esc(l.item_name || l.description)}${l.is_return ? ' <b>(iade −)</b>' : ''}${l.account_code ? ' <small>(' + esc(l.account_code) + ')</small>' : ''}</td><td>${esc(l.warehouse_name || '')}</td>
@@ -4666,6 +4831,63 @@ async function itemMovements(itemId) {
   d.querySelector('[data-x]').onclick = closeDrawer;
 }
 ['crWh'].forEach(i => $('#' + i).addEventListener('change', () => loadConsumption().catch(e => toast(e.message, true))));
+/* ============ PERSONEL YEMEĞİ (25.12.2026) ============
+   Çıkış fişlerinde "Personel yemeği" nedeniyle düşülen malzemelerin aylık maliyeti.
+   Kaynak: her ayın tüketim raporu (personel miktarı × dönem ortalama maliyeti); kişi sayısı personel kartlarındaki giriş/çıkış tarihlerinden. */
+const SM = { months: [], sel: null };
+async function loadStaffMeal() {
+  const wh = $('#smWh').value ? Number($('#smWh').value) : null, n = Number($('#smN').value) || 6;
+  const cur = (S.ref.periods || []).find(p => p.id === S.period);
+  const ps = (S.ref.periods || []).filter(p => !cur || (p.year * 12 + p.month) <= (cur.year * 12 + cur.month))
+    .sort((a, b) => (b.year * 12 + b.month) - (a.year * 12 + a.month)).slice(0, n);
+  const [emps, ...reps] = await Promise.all([rpc('employees_list', { p_company_id: S.company.company_id, p_include_inactive: true }).catch(() => []),
+    ...ps.map(p => rpc('consumption_report', { p_company_id: S.company.company_id, p_period_id: p.id, p_warehouse_id: wh }))]);
+  SM.months = ps.map((p, i) => {
+    const s = `${p.year}-${String(p.month).padStart(2, '0')}-01`, days = new Date(p.year, p.month, 0).getDate(), e = `${p.year}-${String(p.month).padStart(2, '0')}-${days}`;
+    const items = reps[i].filter(r => Number(r.staff_qty)).map(r => ({ id: r.stock_item_id, code: r.item_code, name: r.item_name, cat: r.category_name, unit: r.base_unit,
+      qty: Number(r.staff_qty), cost: Number(r.avg_unit_cost || 0), value: Number(r.staff_qty) * Number(r.avg_unit_cost || 0) })).sort((a, b) => b.value - a.value);
+    const total = items.reduce((t, x) => t + x.value, 0), cons = reps[i].reduce((t, r) => t + Number(r.net_consumption_value || 0), 0);
+    const heads = emps.filter(x => x.hire_date && x.hire_date <= e && (!x.exit_date || x.exit_date >= s)).length;
+    return { p, label: p.label, days, items, total, cons, heads, perHead: heads ? total / heads : null, perDay: heads ? total / heads / days : null };
+  });
+  if (!SM.months.some(m => m.p.id === SM.sel)) SM.sel = (SM.months[0] || {}).p ? SM.months[0].p.id : null;
+  renderStaffMeal();
+}
+function renderStaffMeal() {
+  const M = SM.months, m0 = M[0], m1 = M[1];
+  const withData = M.filter(m => m.total > 0), avg = withData.length ? withData.reduce((t, m) => t + m.total, 0) / withData.length : 0;
+  const ch = m0 && m1 && m1.total ? (m0.total - m1.total) / m1.total * 100 : null;
+  $('#smKpis').innerHTML = !m0 ? '' : `
+    <div class="kpi"><span>${esc(m0.label)} personel yemeği</span><b>${tl(m0.total)}</b>${m0.p.status === 'open' ? '<span>dönem açık — sayım ve kapanışla kesinleşir</span>' : ''}</div>
+    <div class="kpi"><span>Önceki ay${m1 ? ' (' + esc(m1.label) + ')' : ''}</span><b>${m1 ? tl(m1.total) : '–'}</b>${ch === null ? '' : `<span class="${ch > 0 ? 'neg' : 'pos'}">${ch > 0 ? '▲' : '▼'} %${nf(Math.abs(ch), 1)}</span>`}</div>
+    <div class="kpi"><span>Kişi başı (aylık / günlük)</span><b>${m0.perHead === null ? '–' : tl(m0.perHead)}</b><span>${m0.heads ? m0.heads + ' personel · günlük ' + tl(m0.perDay) : 'personel kartı yok'}</span></div>
+    <div class="kpi"><span>Son ${withData.length || M.length} ay ortalaması</span><b>${tl(avg)}</b><span>${m0.cons ? esc(m0.label) + ' tüketimdeki payı %' + nf(m0.total / m0.cons * 100, 1) : ''}</span></div>`;
+  const max = Math.max(...M.map(m => m.total), 0);
+  $('#smBody').innerHTML = M.length ? M.map(m => `<tr class="click ${m.p.id === SM.sel ? 'sel' : ''}" data-p="${m.p.id}">
+      <td><b>${esc(m.label)}</b> ${m.p.status === 'open' ? '<span class="tag warn">açık</span>' : ''}</td>
+      <td style="width:34%"><div style="height:12px;border-radius:6px;background:var(--accent);opacity:.75;width:${max ? Math.max(2, m.total / max * 100) : 0}%"></div></td>
+      <td class="num"><b>${nf(m.total)}</b></td><td class="num">${m.items.length}</td><td class="num">${m.heads || '–'}</td>
+      <td class="num">${m.perHead === null ? '–' : nf(m.perHead)}</td><td class="num">${m.perDay === null ? '–' : nf(m.perDay)}</td>
+      <td class="num">${m.cons ? '%' + nf(m.total / m.cons * 100, 1) : '–'}</td></tr>`).join('')
+    : '<tr><td colspan="8" class="empty">Dönem yok</td></tr>';
+  $('#smFoot').innerHTML = M.length ? `<tr><td><b>Toplam</b></td><td></td><td class="num"><b>${nf(M.reduce((t, m) => t + m.total, 0))}</b></td><td colspan="5"></td></tr>` : '';
+  $('#smBody').querySelectorAll('tr[data-p]').forEach(tr => tr.onclick = () => { SM.sel = Number(tr.dataset.p); renderStaffMeal(); });
+  const m = M.find(x => x.p.id === SM.sel);
+  $('#smDetHead').textContent = m ? `${m.label} — kalem dökümü (${m.items.length} kalem, ${nf(m.total)} ₺)` : '';
+  $('#smDetBody').innerHTML = m && m.items.length ? m.items.map(x => `<tr><td><b>${esc(x.name)}</b> <span class="muted">${esc(x.code || '')}</span></td><td class="muted">${esc(x.cat || '')}</td>
+      <td class="num">${nf(x.qty, 3)}</td><td>${esc(x.unit)}</td><td class="num">${nf(x.cost)}</td><td class="num"><b>${nf(x.value)}</b></td><td class="num">${m.total ? '%' + nf(x.value / m.total * 100, 1) : ''}</td></tr>`).join('')
+    : '<tr><td colspan="7" class="empty">Bu ay personel yemeği çıkışı yok. Çıkış fişi › Neden: "Personel yemeği" ile girilir.</td></tr>';
+}
+['smWh', 'smN'].forEach(i => $('#' + i).addEventListener('change', () => loadStaffMeal().catch(e => toast(e.message, true))));
+$('#smXls').addEventListener('click', () => {
+  const rows = [];
+  SM.months.forEach(m => { rows.push({ 'Ay': m.label, 'Kalem': '— AY TOPLAMI —', 'Kategori': '', 'Miktar': null, 'Birim': '', 'Ort. maliyet': null, 'Tutar (TL)': Math.round(m.total * 100) / 100,
+      'Personel': m.heads || null, 'Kişi başı (TL)': m.perHead === null ? null : Math.round(m.perHead * 100) / 100 });
+    m.items.forEach(x => rows.push({ 'Ay': m.label, 'Kalem': x.name, 'Kategori': x.cat || '', 'Miktar': Math.round(x.qty * 1000) / 1000, 'Birim': x.unit, 'Ort. maliyet': Math.round(x.cost * 100) / 100,
+      'Tutar (TL)': Math.round(x.value * 100) / 100, 'Personel': null, 'Kişi başı (TL)': null })); });
+  exportXlsx('Personel yemeği maliyeti', 'Personel yemeği maliyeti — aylık', 'Personel yemeği', rows);
+});
+
 ['crCat', 'crSearch', 'crDiffOnly'].forEach(i => $('#' + i).addEventListener('input', renderConsumption));
 function loadScript(src) { return new Promise((ok, bad) => { if ([...document.scripts].some(s => s.src === src)) return ok(); const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => bad(new Error('Excel kütüphanesi yüklenemedi (internet bağlantısı gerekli).')); document.head.appendChild(s); }); }
 $('#tkXls').onclick = async () => {
@@ -5018,106 +5240,151 @@ $('#whBtn').onclick = warehousesView;
 start();
 </script>
 <script>
-/* ============ ARANABİLİR SEÇİM KUTULARI (20.12.2026) ============
-   15'ten fazla seçeneği olan her listenin üstüne küçük bir arama kutusu koyar.
-   Yazdıkça liste daralır (Türkçe harf ve büyük/küçük harf farkı gözetmez, kelimeler sırasız).
-   Tek eşleşme kalınca kendiliğinden seçer; Enter ilk eşleşmeyi seçer; ↓ listeyi açar; Esc temizler.
-   Asıl <select> yerinde kalır, ekran kodu değeri aynen okur. data-nosearch olan listeye dokunmaz. */
+/* ============ ARANABİLİR SEÇİM KUTULARI (20.12.2026; 25.12.2026 açılan pencerede arama) ============
+   15'ten fazla seçeneği olan (ya da cari, kalem, hesap gibi) her listeye tıklanınca bir pencere açılır:
+   üstte arama satırı, altında liste. Yazdıkça liste daralır (Türkçe harf, büyük/küçük harf, nokta farkı
+   gözetmez; kelimeler sırasız, ör. "770 elektrik" ya da "77000"). ↑↓ ile gezilir, Enter seçer, Esc kapatır.
+   Liste seçiliyken doğrudan yazmaya başlamak da pencereyi açar. Asıl <select> yerinde kalır, ekran kodu
+   değeri aynen okur. data-nosearch olan listeye dokunmaz. */
 (function () {
-  const ESIK = 15;
+  const ESIK = 15, GOSTER = 250;
   // cari, stok kalemi, ürün, hesap ve personel listeleri seçenek sayısından bağımsız olarak hep aranabilir
-  const ZORLA = '#iSup,#sCust,#ptP,#rfP,#cnP,#addEmp,#cAcc,#dpAcc,#eAcc,#rfAcc,#cfAddItem,#avAct,#mAcc,#rpAcc,#afPar,' +
+  const ZORLA = '#iSup,#sCust,#ptP,#rfP,#cnP,#addEmp,#cAcc,#dpAcc,#eAcc,#rfAcc,#cfAddItem,#avAct,#mAcc,#rpAcc,#afPar,#rSup,' +
                 '[data-f="item"],[data-f="prod"],[data-f="acc"],[data-f="act"],[data-a]';
   const gerekli = s => s.options.length > ESIK || (s.options.length > 3 && s.matches(ZORLA));
   const css = document.createElement('style');
   css.textContent =
-    '.ss-q{display:block;width:100%;margin:0 0 3px;padding:3px 8px!important;font-size:12px!important;' +
-    'border:1px dashed #c9cfd8!important;border-radius:5px;background:#fbfcfd!important}' +
-    '.ss-q:focus{border-style:solid!important}' +
-    '.ss-q.ss-yok{border-color:var(--bad,#b42318)!important;background:var(--bad-soft,#fdecea)!important}';
+    'select[data-ss]{cursor:pointer}' +
+    '.ss-pop{position:fixed;z-index:9999;background:#fff;border:1px solid #c9cfd8;border-radius:8px;box-shadow:0 8px 28px rgba(16,24,40,.18);display:flex;flex-direction:column;overflow:hidden}' +
+    '.ss-pq{margin:6px!important;padding:6px 9px!important;font-size:14px!important;border:1px solid #c9cfd8!important;border-radius:6px;width:auto!important}' +
+    '.ss-pq.ss-yok{border-color:var(--bad,#b42318)!important;background:var(--bad-soft,#fdecea)!important}' +
+    '.ss-list{overflow:auto;padding:0 0 4px}' +
+    '.ss-o{padding:6px 12px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}' +
+    '.ss-o.on{background:var(--accent-soft,#e7ecf7)}.ss-o.cur{font-weight:600}.ss-o.dis{color:#98a2b3;cursor:default}' +
+    '.ss-g{padding:6px 12px 2px;font-size:11.5px;color:#667085;text-transform:uppercase;letter-spacing:.03em}' +
+    '.ss-bos{padding:10px 12px;color:#667085;font-size:13px}';
   document.head.appendChild(css);
 
   const TR = { 'ç': 'c', 'ğ': 'g', 'ı': 'i', 'i̇': 'i', 'ö': 'o', 'ş': 's', 'ü': 'u', 'â': 'a', 'î': 'i', 'û': 'u' };
-  function sade(s) {
-    return String(s || '').toLocaleLowerCase('tr').replace(/i̇|[çğıöşüâîû]/g, h => TR[h] || h);
-  }
+  const sade = s => String(s || '').toLocaleLowerCase('tr').replace(/i̇|[çğıöşüâîû]/g, h => TR[h] || h);
+  const samanlik = o => { const t = sade(o.textContent); return t + ' ' + t.replace(/[.\s—-]/g, ''); };
 
-  function suz(sel, q) {
-    const kel = sade(q).split(/\s+/).filter(Boolean);
-    let ilk = null, adet = 0;
-    for (const o of sel.options) {
-      const uy = !kel.length || kel.every(k => sade(o.textContent).includes(k));
-      // boş değerli "seçin" satırı arama varken gizlenir
-      const goster = uy && !(kel.length && o.value === '');
-      o.hidden = !goster;
-      if (goster && !o.disabled) { adet++; if (!ilk) ilk = o; }
-    }
-    for (const g of sel.querySelectorAll('optgroup')) {
-      g.hidden = ![...g.children].some(o => !o.hidden);
-    }
-    return { ilk, adet };
-  }
+  let A = null; // açık pencere: { sel, pop, q, list, rows, on }
 
   function sec(sel, o) {
-    if (!o || sel.value === o.value) return;
-    sel.value = o.value;
-    sel.dispatchEvent(new Event('input', { bubbles: true }));
-    sel.dispatchEvent(new Event('change', { bubbles: true }));
+    if (!o || o.disabled) return;
+    if (sel.value !== o.value) {
+      sel.value = o.value;
+      sel.dispatchEvent(new Event('input', { bubbles: true }));
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+    }
   }
-
-  function temizle(sel, q) {
-    q.value = '';
-    q.classList.remove('ss-yok');
-    suz(sel, '');
+  function kapat(odak) {
+    if (!A) return;
+    const s = A.sel; A.pop.remove(); A = null;
+    document.removeEventListener('mousedown', disTik, true);
+    window.removeEventListener('resize', yerlestir);
+    document.removeEventListener('scroll', kaydir, true);
+    if (odak && s.isConnected) s.focus();
+  }
+  function disTik(e) { if (A && !A.pop.contains(e.target) && e.target !== A.sel) kapat(false); }
+  function kaydir(e) { if (A && !A.pop.contains(e.target)) yerlestir(); }
+  function yerlestir() {
+    if (!A) return;
+    if (!A.sel.isConnected) { kapat(false); return; }
+    const r = A.sel.getBoundingClientRect(), H = window.innerHeight, W = window.innerWidth;
+    const w = Math.min(Math.max(r.width, 320), W - 16);
+    const asagi = H - r.bottom - 8, yukari = r.top - 8;
+    const h = Math.min(380, Math.max(asagi, yukari));
+    A.pop.style.width = w + 'px';
+    A.pop.style.left = Math.max(8, Math.min(r.left, W - w - 8)) + 'px';
+    A.pop.style.maxHeight = h + 'px';
+    if (asagi >= Math.min(260, yukari)) { A.pop.style.top = (r.bottom + 2) + 'px'; A.pop.style.bottom = ''; }
+    else { A.pop.style.top = ''; A.pop.style.bottom = (H - r.top + 2) + 'px'; }
+  }
+  function ciz() {
+    const kel = sade(A.q.value).split(/\s+/).filter(Boolean);
+    const sel = A.sel, list = A.list; let html = '', adet = 0, grup = null; A.rows = [];
+    for (const o of sel.options) {
+      if (o.hidden) continue;
+      if (kel.length && o.value === '') continue;
+      if (kel.length && !kel.every(k => samanlik(o).includes(k))) continue;
+      adet++;
+      if (A.rows.length >= GOSTER) continue;
+      const g = o.parentElement && o.parentElement.tagName === 'OPTGROUP' ? o.parentElement.label : null;
+      if (g !== grup) { grup = g; if (g) html += '<div class="ss-g">' + g.replace(/</g, '&lt;') + '</div>'; }
+      html += '<div class="ss-o' + (o.disabled ? ' dis' : '') + (o.value === sel.value ? ' cur' : '') + '" data-k="' + A.rows.length + '">' + o.textContent.replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</div>';
+      A.rows.push(o);
+    }
+    if (!adet) html = '<div class="ss-bos">Eşleşme yok — başka bir kelime deneyin</div>';
+    else if (adet > A.rows.length) html += '<div class="ss-bos">+' + (adet - A.rows.length) + ' kayıt daha — yazarak daraltın</div>';
+    list.innerHTML = html;
+    A.q.classList.toggle('ss-yok', !!kel.length && !adet);
+    A.on = A.rows.findIndex(o => !o.disabled && (kel.length || o.value === sel.value));
+    if (A.on < 0) A.on = A.rows.findIndex(o => !o.disabled);
+    isaretle();
+  }
+  function isaretle() {
+    A.list.querySelectorAll('.ss-o.on').forEach(x => x.classList.remove('on'));
+    const el = A.list.querySelector('.ss-o[data-k="' + A.on + '"]');
+    if (el) { el.classList.add('on'); el.scrollIntoView({ block: 'nearest' }); }
+  }
+  function git(yon) {
+    if (!A.rows.length) return;
+    let i = A.on;
+    for (let n = 0; n < A.rows.length; n++) { i = (i + yon + A.rows.length) % A.rows.length; if (!A.rows[i].disabled) break; }
+    A.on = i; isaretle();
+  }
+  function ac(sel, ilk) {
+    if (sel.disabled) return;
+    kapat(false);
+    const pop = document.createElement('div'); pop.className = 'ss-pop';
+    pop.innerHTML = '<input class="ss-pq" type="search" autocomplete="off" placeholder="🔍 yazarak ara… (kod, ad ya da açıklama)" aria-label="Listede ara"><div class="ss-list" role="listbox"></div>';
+    document.body.appendChild(pop);
+    A = { sel, pop, q: pop.querySelector('.ss-pq'), list: pop.querySelector('.ss-list'), rows: [], on: -1 };
+    if (ilk) A.q.value = ilk;
+    yerlestir(); ciz();
+    A.q.focus();
+    A.q.addEventListener('input', ciz);
+    A.q.addEventListener('keydown', e => {
+      if (['ArrowDown', 'ArrowUp', 'Enter', 'Escape'].includes(e.key)) e.stopPropagation(); // pencere / çekmece kısayollarına gitmesin
+      if (e.key === 'ArrowDown') { e.preventDefault(); git(1); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); git(-1); }
+      else if (e.key === 'Enter') { e.preventDefault(); const o = A.rows[A.on]; const s = A.sel; kapat(true); sec(s, o); }
+      else if (e.key === 'Escape') { e.preventDefault(); kapat(true); }
+      else if (e.key === 'Tab') { kapat(false); }
+    });
+    A.list.addEventListener('mousedown', e => {
+      const el = e.target.closest('.ss-o'); e.preventDefault();
+      if (!el || el.classList.contains('dis')) return;
+      const o = A.rows[Number(el.dataset.k)]; const s = A.sel; kapat(true); sec(s, o);
+    });
+    document.addEventListener('mousedown', disTik, true);
+    window.addEventListener('resize', yerlestir);
+    document.addEventListener('scroll', kaydir, true);
   }
 
   function bagla(sel) {
     sel.dataset.ss = '1';
-    const q = document.createElement('input');
-    q.type = 'search';
-    q.className = 'ss-q';
-    q.placeholder = '🔍 yazarak ara…';
-    q.autocomplete = 'off';
-    q.setAttribute('aria-label', 'Listede ara');
-    if (sel.style.width) q.style.width = sel.style.width;
-    q.disabled = sel.disabled;
-    q._ssSel = sel;
-    sel.parentNode.insertBefore(q, sel);
-
-    q.addEventListener('input', () => {
-      const { ilk, adet } = suz(sel, q.value);
-      q.classList.toggle('ss-yok', !!q.value.trim() && adet === 0);
-      q.title = q.value.trim() ? adet + ' eşleşme' : '';
-      if (adet === 1) sec(sel, ilk);
+    if (!sel.title) sel.title = 'Tıklayın, açılan pencerede yazarak arayın';
+    sel.addEventListener('mousedown', e => {
+      if (!gerekli(sel) || sel.disabled || e.button !== 0) return;
+      e.preventDefault();
+      if (A && A.sel === sel) { kapat(true); return; }
+      sel.focus(); ac(sel);
     });
-    q.addEventListener('keydown', e => {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        const { ilk } = suz(sel, q.value);
-        sec(sel, ilk);
-        sel.focus();
-      } else if (e.key === 'ArrowDown') {
-        e.preventDefault();
-        sel.focus();
-        try { sel.showPicker && sel.showPicker(); } catch (_) { /* eski tarayıcı */ }
-      } else if (e.key === 'Escape') {
-        temizle(sel, q);
-      }
+    sel.addEventListener('keydown', e => {
+      if (!gerekli(sel) || sel.disabled || e.ctrlKey || e.metaKey) return;
+      if (e.key.length === 1 && !e.altKey && e.key !== ' ') { e.preventDefault(); e.stopPropagation(); ac(sel, e.key); }
+      else if (e.key === 'Enter' || e.key === ' ' || e.key === 'F4' || (e.altKey && e.key === 'ArrowDown')) { e.preventDefault(); e.stopPropagation(); ac(sel); }
     });
-    // listeden fareyle seçilince arama temizlenir; seçilen değer görünür kalır
-    sel.addEventListener('change', () => { if (document.activeElement !== q) temizle(sel, q); });
   }
 
   function tara() {
-    // yeri değişmiş ya da sahipsiz kalmış arama kutularını kaldır
-    for (const q of document.querySelectorAll('input.ss-q')) {
-      const s = q._ssSel;
-      if (!s || !s.isConnected || q.nextElementSibling !== s) { q.remove(); if (s) delete s.dataset.ss; continue; }
-      q.disabled = s.disabled;
-      q.style.display = gerekli(s) ? '' : 'none';
-    }
+    for (const q of document.querySelectorAll('input.ss-q')) q.remove(); // eski sürümün arama kutuları
+    if (A && !A.sel.isConnected) kapat(false);
     for (const sel of document.querySelectorAll('select:not([data-ss]):not([data-nosearch]):not([multiple])')) {
-      if (gerekli(sel) && sel.parentNode) bagla(sel);
+      if (gerekli(sel)) bagla(sel);
     }
   }
 
@@ -5126,7 +5393,7 @@ start();
     if (bekle) return;
     bekle = setTimeout(() => { bekle = null; tara(); }, 120);
   });
-  izle.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] });
+  izle.observe(document.body, { childList: true, subtree: true });
   tara();
 })();
 </script>
