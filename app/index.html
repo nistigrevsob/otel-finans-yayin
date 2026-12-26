@@ -98,6 +98,15 @@
   .lines td{padding:5px 6px} .lines input,.lines select{padding:6px 7px}
   .lines .w-qty{width:90px} .lines .w-unit{width:110px} .lines .w-waste{width:70px}
   .kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin:12px 0}
+  .tgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px;margin:12px 0}
+  .tgrp{border:1px solid var(--line);border-radius:8px;background:#fff;overflow:hidden}
+  .tgrp h4{display:flex;justify-content:space-between;align-items:baseline;margin:0;padding:8px 12px;background:#fafbfc;border-bottom:1px solid var(--line);font-size:13px}
+  .tgrp h4 b{font-size:14px}
+  .trow{display:flex;justify-content:space-between;gap:8px;padding:7px 12px;cursor:pointer;font-size:13px}
+  .trow+.trow{border-top:1px solid var(--line)}
+  .trow:hover{background:var(--accent-soft)}
+  .trow small{display:block;color:#6b7280;font-size:11px}
+  .trow .num{white-space:nowrap;font-variant-numeric:tabular-nums}
   .kpi{background:#fafbfc;border:1px solid var(--line);border-radius:8px;padding:10px 12px}
   .kpi b{display:block;font-size:18px;font-variant-numeric:tabular-nums}
   .kpi span{font-size:12px;color:var(--muted)}
@@ -415,7 +424,8 @@
         <label class="chk">Tarih <input type="date" id="fnFrom" style="width:auto"> – <input type="date" id="fnTo" style="width:auto"></label>
       </div>
       <div id="fnTreasury">
-        <div class="kpis" id="fnCards"></div>
+        <div class="kpis" id="fnSum"></div>
+        <div class="tgrid" id="fnCards"></div>
         <div class="footer-actions" style="justify-content:flex-start">
           <button class="btn primary" data-tm="transfer">+ Kasa / banka virmanı (POS → banka)</button>
           <button class="btn" data-tm="expense">+ Para çıkışı (masraf, vergi, kira…)</button>
@@ -424,7 +434,7 @@
         </div>
         <h3>Kasa-banka hareketleri</h3>
         <div class="tablewrap"><table><thead><tr><th>Tarih</th><th>Tür</th><th>Çıkan</th><th>Giren</th><th>Karşı hesap</th><th class="num">Tutar</th><th class="num">Komisyon</th><th>Belge / açıklama</th><th>Fiş</th><th></th></tr></thead><tbody id="fnTmBody"></tbody></table></div>
-        <div class="note">Kartlara tıklayınca o hesabın ekstresi açılır. Bakiyeler muhasebe kayıtlarından gelir (Z raporu, faturalar, ödemeler, virmanlar dahil); mizanla aynıdır. Tedarikçi ödemesi ve müşteri tahsilatı "Ödeme / tahsilat" sekmesinden, maaş ve icra ödemesi "Personel ödemeleri"nden girilir.</div>
+        <div class="note">Bir hesabın satırına tıklayınca o hesabın ekstresi açılır. Bakiyeler muhasebe kayıtlarından gelir (Z raporu, faturalar, ödemeler, virmanlar dahil); mizanla aynıdır. Tedarikçi ödemesi ve müşteri tahsilatı "Ödeme / tahsilat" sekmesinden, maaş ve icra ödemesi "Personel ödemeleri"nden girilir.</div>
       </div>
       <div id="fnPartner" class="hidden">
         <div class="footer-actions" style="justify-content:flex-start">
@@ -3485,9 +3495,18 @@ async function loadFinance() {
   if (FN_TAB === 'rents') return loadRents();
   if (FN_TAB === 'treasury') {
     const act = FN_TREAS.filter(t => t.is_active);
-    $('#fnCards').innerHTML = act.map(t => `<div class="kpi click" data-tid="${t.id}" style="cursor:pointer"><span>${esc(TKIND[t.kind] || t.kind)} · ${esc(t.account_code)}</span><b>${tl(t.balance)}</b><span>${esc(t.name)}</span></div>`).join('')
-      + `<div class="kpi"><span>Nakit + banka toplamı</span><b>${tl(act.filter(t => t.kind === 'cash' || t.kind === 'bank').reduce((x, t) => x + Number(t.balance), 0))}</b><span>POS'ta bekleyen ${tl(act.filter(t => t.kind === 'pos').reduce((x, t) => x + Number(t.balance), 0))}</span></div>`;
-    $('#fnCards').querySelectorAll('[data-tid]').forEach(c => c.onclick = () => fnStatement(FN_TREAS.find(t => t.id === num(c.dataset.tid))));
+    const sumK = k => act.filter(t => t.kind === k).reduce((x, t) => x + Number(t.balance), 0);
+    const GRP = [['cash', 'Kasalar'], ['bank', 'Bankalar'], ['pos', 'POS cihazları'], ['company_card', 'Şirket kredi kartları']];
+    const others = [...new Set(act.map(t => t.kind).filter(k => !GRP.some(g => g[0] === k)))].map(k => [k, TKIND[k] || k]);
+    $('#fnSum').innerHTML = `<div class="kpi"><span>Kasalardaki nakit</span><b>${tl(sumK('cash'))}</b></div>
+      <div class="kpi"><span>Bankalar</span><b>${tl(sumK('bank'))}</b></div>
+      <div class="kpi"><span>POS'ta bekleyen (bankaya geçecek)</span><b>${tl(sumK('pos'))}</b></div>
+      <div class="kpi"><span>Şirket kartı bakiyesi</span><b>${tl(sumK('company_card'))}</b></div>
+      <div class="kpi"><span>Nakit + banka toplamı</span><b>${tl(sumK('cash') + sumK('bank'))}</b></div>`;
+    $('#fnCards').innerHTML = GRP.concat(others).map(([k, label]) => { const L = act.filter(t => t.kind === k); if (!L.length) return '';
+      return `<div class="tgrp"><h4><span>${esc(label)}</span><b>${tl(sumK(k))}</b></h4>` + L.map(t => `<div class="trow" data-tid="${t.id}" tabindex="0" title="Ekstreyi aç"><div>${esc(t.name)}<small>${esc(t.account_code)}</small></div><div class="num">${tl(t.balance)}</div></div>`).join('') + '</div>'; }).join('')
+      || '<div class="empty">Kasa / banka hesabı yok. "+ Yeni kasa / banka hesabı" ile açın.</div>';
+    $('#fnCards').querySelectorAll('[data-tid]').forEach(c => { c.onclick = () => fnStatement(FN_TREAS.find(t => t.id === num(c.dataset.tid))); c.onkeydown = e => { if (e.key === 'Enter') c.onclick(); }; });
     FN_MOVES = await rpc('treasury_movements_list', { p_company_id: S.company.company_id, ...fnRange(), p_treasury_id: null });
     $('#fnTmBody').innerHTML = FN_MOVES.length ? FN_MOVES.map(m => `<tr class="${m.status === 'cancelled' ? 'inactive' : ''}"><td>${fmtDate(m.movement_date)}</td><td>${esc(TMTYPE[m.movement_type] || m.movement_type)}</td>
       <td>${esc(m.from_name || '')}</td><td>${esc(m.to_name || '')}</td><td>${esc(m.counter_account || '')}</td><td class="num">${tl(m.amount)}</td><td class="num">${Number(m.fee_amount) ? tl(m.fee_amount) : ''}</td>

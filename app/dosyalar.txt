@@ -1,5 +1,5 @@
-# Köz yayın listesi — sürüm 2026.12.25-4
-17b805764299d3435fa6fd0e10a7f8ffdcd310ae00a9ccc21e288fa2fafb5371  index.html
-eaa7e2f4d922e4cfd23d088f3fb07d7998972b966ef7b0c5777ea4bda73d342e  surum.js
+# Köz yayın listesi — sürüm 2026.12.26-1
+b0dc5e5f3195a85743c9373a81a1182aa8bcec47095c5d8afd1e3ee80f63a7e9  index.html
+5f945b1fc4b2c21ccc6f0b6aa1fad1167ce2324a0c8695fe35a62e69c51beeb3  surum.js
 41d8bb734a812c41b876a55beb410fe817b5f3910effa2c0cae5199efdd1e474  lib/supabase.js
 c9506197caf809a075b6dee1da0d36fb19da7158ffe8a88e7b0c96c5d8623c99  lib/xlsx.full.min.js
